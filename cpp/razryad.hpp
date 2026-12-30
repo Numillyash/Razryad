@@ -543,6 +543,53 @@ public:
         return from_biguint(BigUint::factorial(n));
     }
 
+    // Binary exponentiation by squaring; 0^0 == 1. An odd exponent of
+    // a negative value yields a negative result.
+    BigInt pow(std::uint32_t e) const
+    {
+        BigUint result = BigUint::from_words({1});
+        BigUint base = mag_;
+        std::uint32_t exp = e;
+        while (exp != 0) {
+            if ((exp & 1u) != 0) {
+                result = result.mul(base);
+            }
+            exp >>= 1;
+            if (exp != 0) {
+                base = base.mul(base);
+            }
+        }
+        BigInt out = from_biguint(std::move(result));
+        if (sign_ < 0 && (e & 1u)) out.sign_ = -1;
+        return out;
+    }
+
+    // Euclidean gcd on magnitudes, dividing first each step; the result
+    // is nonnegative. gcd(0, 0) == 0.
+    BigInt gcd(const BigInt& other) const
+    {
+        BigUint a = mag_;
+        BigUint b = other.mag_;
+        while (!b.is_zero()) {
+            BigUint r = BigUint::divrem(a, b).second;
+            a = std::move(b);
+            b = std::move(r);
+        }
+        return from_biguint(std::move(a));
+    }
+
+    // lcm = (|a| / gcd) * |b| with the division first to bound the
+    // intermediate; lcm(x, 0) == lcm(0, x) == 0. Nonnegative result.
+    BigInt lcm(const BigInt& other) const
+    {
+        if (mag_.is_zero() || other.mag_.is_zero()) {
+            return from_biguint(BigUint());
+        }
+        const BigInt g = gcd(other);
+        const BigUint q = BigUint::divrem(mag_, g.mag_).first;
+        return from_biguint(q.mul(other.mag_));
+    }
+
     static BigInt from_biguint(BigUint v)
     {
         BigInt out;

@@ -6,6 +6,8 @@ from pathlib import Path
 
 
 def reference(op, a, b=None):
+    if op == "pow" and not 0 <= b <= 10000:
+        return {"error": "domain"}
     if op in ("factorial", "sqrtrem") and a < 0:
         return {"error": "domain"}
     if op == "divrem":
@@ -19,7 +21,9 @@ def reference(op, a, b=None):
     elif op == "factorial":
         values = [math.factorial(a)]
     else:
-        values = [{"add": operator.add, "sub": operator.sub, "mul": operator.mul}[op](a, b)]
+        binary = {"add": operator.add, "sub": operator.sub, "mul": operator.mul,
+                  "pow": pow, "gcd": math.gcd, "lcm": math.lcm}
+        values = [binary[op](a, b)]
     return {"result": list(map(str, values))}
 
 

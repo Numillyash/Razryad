@@ -47,6 +47,18 @@ def cases(count, seed, signs):
             yield "parse " + s, str(int(s)) if s.removeprefix("-").isdigit() else "invalid"
         yield "factorial 10001", "domain"
         yield "factorial junk", "invalid"
+        yield "pow -1 10000", "1"
+        yield "pow 2 10001", "domain"
+        yield "pow 2 4294967296", "domain"
+        yield "pow 3 junk", "invalid"
+        for _ in range(2000):
+            factor = rng.getrandbits(rng.randrange(1, 128))
+            a = factor * rng.getrandbits(rng.randrange(1025)) * rng.choice((-1, 1))
+            b = factor * rng.getrandbits(rng.randrange(1025)) * rng.choice((-1, 1))
+            yield f"gcd {a} {b}", str(math.gcd(a, b))
+            yield f"lcm {a} {b}", str(math.lcm(a, b))
+            e = rng.randrange(13)
+            yield f"pow {a} {e}", str(pow(a, e))
         for n in (1, 2, 12, 21, 64, 255, 1000, 10000):
             yield f"factorial {n}", str(math.factorial(n))
         for _ in range(500):

@@ -402,6 +402,52 @@ impl BigInt {
     pub fn factorial(n: u32) -> Option<Self> {
         BigUint::factorial(n).map(Self::from_magnitude)
     }
+
+    /// Binary exponentiation by squaring; 0^0 == 1. An odd exponent of
+    /// a negative value yields a negative result.
+    pub fn pow(&self, e: u32) -> Self {
+        let one = BigUint::from_words(vec![1]);
+        let mut result = one;
+        let mut base = self.mag.clone();
+        let mut exp = e;
+        while exp != 0 {
+            if exp & 1 == 1 {
+                result = result.mul(&base);
+            }
+            exp >>= 1;
+            if exp != 0 {
+                base = base.mul(&base);
+            }
+        }
+        Self {
+            sign: if e & 1 == 1 { self.sign } else { 1 },
+            mag: result,
+        }
+    }
+
+    /// Euclidean gcd on magnitudes, dividing first each step; the result
+    /// is nonnegative. gcd(0, 0) == 0.
+    pub fn gcd(&self, other: &Self) -> Self {
+        let mut a = self.mag.clone();
+        let mut b = other.mag.clone();
+        while !b.is_zero() {
+            let (_, r) = words::divmod::<false>(a.words(), b.words());
+            a = b;
+            b = BigUint::from_words(r);
+        }
+        Self::from_magnitude(a)
+    }
+
+    /// lcm = (|a| / gcd) * |b| with the division first to bound the
+    /// intermediate; lcm(x, 0) == lcm(0, x) == 0. Nonnegative result.
+    pub fn lcm(&self, other: &Self) -> Self {
+        if self.is_zero() || other.is_zero() {
+            return Self::zero();
+        }
+        let g = self.gcd(other);
+        let q = self.mag.divrem(&g.mag).expect("gcd is nonzero").0;
+        Self::from_magnitude(q.mul(&other.mag))
+    }
 }
 
 impl fmt::Display for BigInt {

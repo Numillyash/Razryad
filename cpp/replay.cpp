@@ -14,6 +14,7 @@ using razryad::BigInt;
 using razryad::BigUint;
 
 constexpr unsigned long FACTORIAL_MAX = 10000;
+constexpr unsigned long POW_MAX = 10000;
 
 std::vector<std::string> split(const std::string& line)
 {
@@ -55,6 +56,25 @@ bool factorial_arg(const std::string& token, unsigned long& n)
     }
     const std::vector<std::uint32_t>& w = v->magnitude().words();
     n = w.empty() ? 0 : w[0];
+    return true;
+}
+
+// Exponent argument must be a nonnegative integer <= POW_MAX;
+// unparseable tokens are "invalid", out-of-range are "domain".
+bool exponent_arg(const std::string& token, unsigned long& e)
+{
+    const std::optional<BigInt> v = BigInt::parse(token);
+    if (!v) {
+        return false;
+    }
+    const BigUint bound = BigUint::from_words(
+            std::vector<std::uint32_t>{static_cast<std::uint32_t>(
+                    POW_MAX)});
+    if (v->sign() < 0 || v->magnitude().compare(bound) > 0) {
+        return false;
+    }
+    const std::vector<std::uint32_t>& w = v->magnitude().words();
+    e = w.empty() ? 0 : w[0];
     return true;
 }
 
@@ -108,6 +128,24 @@ int main()
                 continue;
             }
             emit(BigInt::factorial(static_cast<unsigned>(n)).to_string());
+        } else if (op == "pow") {
+            if (t.size() != 3) { emit_invalid(); continue; }
+            const auto a = BigInt::parse(t[1]);
+            if (!a) { emit_invalid(); continue; }
+            unsigned long e = 0;
+            if (!exponent_arg(t[2], e)) {
+                // Distinguish garbage (invalid) from out-of-range.
+                emit(BigInt::parse(t[2]) ? "domain" : "invalid");
+                continue;
+            }
+            emit(a->pow(static_cast<std::uint32_t>(e)).to_string());
+        } else if (op == "gcd" || op == "lcm") {
+            if (t.size() != 3) { emit_invalid(); continue; }
+            const auto a = BigInt::parse(t[1]);
+            const auto b = BigInt::parse(t[2]);
+            if (!a || !b) { emit_invalid(); continue; }
+            emit(op == "gcd" ? a->gcd(*b).to_string()
+                             : a->lcm(*b).to_string());
         } else if (op == "neg") {
             if (t.size() != 2) { emit_invalid(); continue; }
             const auto a = BigInt::parse(t[1]);

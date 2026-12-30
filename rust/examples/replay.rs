@@ -6,6 +6,7 @@ use razryad::{BigInt, BigUint};
 use std::io::{self, BufRead, Write};
 
 const FACTORIAL_MAX: u64 = 10_000;
+const POW_MAX: u64 = 10_000;
 
 fn split(line: &str) -> Vec<&str> {
     line.split_whitespace().collect()
@@ -22,6 +23,21 @@ fn factorial_arg(token: &str) -> Result<u64, ()> {
         return Err(());
     }
     // The bound is tiny, so the magnitude fits in one word.
+    let words = value.magnitude().words();
+    Ok(if words.is_empty() { 0 } else { words[0] as u64 })
+}
+
+fn pow_arg(token: &str) -> Result<u64, ()> {
+    // Unparseable tokens are invalid; out-of-range values are domain
+    // errors. The bound is tiny, so the magnitude fits in one word.
+    let value: BigInt = token.parse().map_err(|_| ())?;
+    if value.sign() < 0 {
+        return Err(());
+    }
+    let bound = BigUint::parse(&POW_MAX.to_string()).unwrap();
+    if value.magnitude() > &bound {
+        return Err(());
+    }
     let words = value.magnitude().words();
     Ok(if words.is_empty() { 0 } else { words[0] as u64 })
 }
@@ -109,6 +125,42 @@ fn main() {
                                 "invalid".into()
                             }
                         }
+                    }
+                }
+            }
+            "pow" => {
+                if tokens.len() != 3 {
+                    "invalid".into()
+                } else {
+                    match tokens[1].parse::<BigInt>() {
+                        Err(_) => "invalid".into(),
+                        Ok(a) => match pow_arg(tokens[2]) {
+                            Ok(e) => a.pow(e as u32).to_dec(),
+                            Err(()) => {
+                                // Distinguish garbage from range.
+                                if tokens[2].parse::<BigInt>().is_ok() {
+                                    "domain".into()
+                                } else {
+                                    "invalid".into()
+                                }
+                            }
+                        },
+                    }
+                }
+            }
+            "gcd" | "lcm" => {
+                if tokens.len() != 3 {
+                    "invalid".into()
+                } else {
+                    match (tokens[1].parse::<BigInt>(), tokens[2].parse::<BigInt>()) {
+                        (Ok(a), Ok(b)) => {
+                            if op == "gcd" {
+                                a.gcd(&b).to_dec()
+                            } else {
+                                a.lcm(&b).to_dec()
+                            }
+                        }
+                        _ => "invalid".into(),
                     }
                 }
             }
