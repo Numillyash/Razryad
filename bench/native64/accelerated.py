@@ -21,6 +21,19 @@ def accelerated(dst):
     insert("        for (size_t i = 0; i < outer.size(); ++i)", """        if (x64::try_product(outer.data(),outer.size(),inner.data(),inner.size(),out.data()))
             return from_words(std::move(out));
 """)
+    insert("        for (size_t i = 0; i + 1 < n; ++i) {",
+           "        if (!x64::try_triangle(words_.data(), n, out.data()))\n")
+    # A previous remainder is strictly less than the single-word divisor.
+    i = s.index("        const __uint128_t d = b[0];")
+    j = s.index("        trim(q);",i)
+    s = s[:i]+"""        std::uint64_t rem = 0;
+        for (size_t i = a.size(); i-- > 0;)
+            q[i] = x64::divide_word(rem, a[i], b[0], rem);
+"""+s[j:]
+    marker = "std::min(z / top, B - 1)"
+    if s.count(marker)!=1:
+        raise RuntimeError("W64 quotient estimate missing")
+    s=s.replace(marker,"x64::estimate(u[j+n], u[j+n-1], v[n-1])")
     p.write_text(s,encoding="utf-8")
 
 
