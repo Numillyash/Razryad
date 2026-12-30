@@ -94,6 +94,8 @@ python -B tests/native.py build/cpp.exe build/rust/release/examples/replay.exe
 
 ## Микроконтроллеры
 
+[Многоуровневая Карацуба: пороги и память на RP2040 и ESP32-C3](embedded/sim/karatsuba.ru.md)
+
 [RP2040 и ESP32-C3: симуляция C++ и Rust, сравнение умножения](embedded/sim/README.md)
 
 [Razryad Fixed](embedded/README.md) — отдельный экспериментальный профиль

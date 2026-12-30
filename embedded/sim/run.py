@@ -18,7 +18,7 @@ def call(*args):
     return sp.check_output(args,timeout=150,text=True).strip()
 
 
-def build(cpu,lang,n,control=False,width=None):
+def build(cpu,lang,n,control=False,width=None,sweep=False):
     arm=cpu=="pico"
     target="thumbv6m-none-eabi" if arm else "riscv32imc-unknown-none-elf"
     flags=(["--target=arm-none-eabi","-mcpu=cortex-m0plus","-mthumb"] if arm else
@@ -39,10 +39,11 @@ def build(cpu,lang,n,control=False,width=None):
         call("wsl","-e","env","NIGHTLY="+NIGHTLY,"bash","embedded/sim/rust.sh",target,str(n))
         objects.append(OUT/"rust"/target/"release/libfixed_probe.a")
     else:
-        compile(SRC/"products.cpp" if width else Path("embedded/avr/exercise.cpp"),True)
+        compile(SRC/("sweep.cpp" if sweep else "products.cpp") if width else Path("embedded/avr/exercise.cpp"),True)
     if arm and lang=="cpp": objects.append(call("arm-none-eabi-gcc","-mcpu=cortex-m0plus","-mthumb","-print-libgcc-file-name"))
     base="0x10000000" if arm else "0x40380000"
-    ram="0x20000000" if arm else "0x3fc90000"
+    # IRAM and DRAM alias the same C3 SRAM. Reserve 128 KiB for code/vectors.
+    ram="0x20000000" if arm else "0x3fca0000"
     script=OUT/"layout.ld"
     script.write_text(f"""ENTRY(_start)
 SECTIONS {{
@@ -56,17 +57,24 @@ SECTIONS {{
     elf=OUT/(cpu+".elf")
     call("ld.lld.exe","--gc-sections","-T",script,*objects,"-o",elf)
     text,data,bss=map(int,call("llvm-size",elf).splitlines()[-1].split()[:3])
+    if not arm and text>0x20000: raise ValueError("IRAM reaches DRAM buffers")
     if data: raise RuntimeError("initialized RAM not supported")
     if any(line.split()[-1] in {"malloc","calloc","realloc","free","__rust_alloc"}
            for line in call("llvm-nm",elf).splitlines() if line.split()):
         raise RuntimeError("heap symbol in probe")
+    marker = []
+    if sweep:
+        marker = [next(line.split()[0] for line in call("llvm-nm",elf).splitlines()
+                       if line.endswith(" T stamp"))]
     if arm:
         call("llvm-objcopy","-O","binary",elf,OUT/"pico.bin")
-        result=json.loads(call("node",SRC/"pico.cjs",OUT/"pico.bin"))
+        result=json.loads(call("node",SRC/"pico.cjs",OUT/"pico.bin",*marker))
     else:
-        result=json.loads(call("wsl","-e","python3","embedded/sim/esp.py",QEMU,elf.as_posix()))
+        result=json.loads(call("wsl","-e","python3","embedded/sim/esp.py",QEMU,elf.as_posix(),*marker))
     if result["status"] != (2 if control else 0): raise ValueError(result)
-    print(cpu,lang,n,width or "-",text,bss,result,flush=True)
+    if not sweep:
+        result.pop("stamps")
+        print(cpu,lang,n,width or "-",text,bss,result,flush=True)
     return dict(result, text=text, bss=bss)
 
 
