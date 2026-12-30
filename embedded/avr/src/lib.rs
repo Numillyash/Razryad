@@ -47,5 +47,44 @@ pub extern "C" fn exercise(a: &mut F, b: &mut F, q: &mut F, r: &mut F, w: &[u16;
             return 7;
         }
     }
+    #[cfg(not(feature = "wide"))]
+    {
+        let mut work = [F::zero(), F::zero(), F::zero()];
+        if a.load(&w[..1], true).is_err() {
+            return 8;
+        }
+        a.shr(1, q);
+        if !q.negative() || q.words()[0] != 2 || b.shl(2, r).is_err() {
+            return 8;
+        }
+        r.gcd(b, q, a);
+        if q.words()[0] != 3 {
+            return 9;
+        }
+        if r.lcm(b, q, &mut work).is_err() || q.words()[0] != 12 {
+            return 10;
+        }
+        if b.pow(4, q, &mut work).is_err() || q.words()[0] != 81 {
+            return 11;
+        }
+        if q.rootrem(3, r, a, &mut work).is_err() || r.words()[0] != 4 || a.words()[0] != 17 {
+            return 12;
+        }
+        if r.bit_xor(b, a).is_err()
+            || a.words()[0] != 7
+            || a.bit_not(q).is_err()
+            || !q.negative()
+            || q.words()[0] != 8
+        {
+            return 13;
+        }
+        if a.bit_and(b, q).is_err()
+            || q.words()[0] != 3
+            || q.bit_or(r, a).is_err()
+            || a.words()[0] != 7
+        {
+            return 14;
+        }
+    }
     0
 }

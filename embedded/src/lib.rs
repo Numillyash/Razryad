@@ -2,11 +2,13 @@
 #![no_std]
 #![forbid(unsafe_code)]
 use core::cmp::Ordering;
+mod ops;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
     Capacity,
     DivisionByZero,
+    Domain,
 }
 type Status = Result<(), Error>;
 

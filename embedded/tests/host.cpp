@@ -34,6 +34,27 @@ template<size_t N> void run() {
         printf(" %d",int(a.mul(b,x,y))); print(x);
         x=a; y=b;
         printf(" %d",int(a.divrem(b,x,y))); print(x); print(y);
+        unsigned shift, e;
+        if(scanf("%u%u",&shift,&e)!=2) abort();
+        F w[3];
+        if(a.gcd(b,x,x) || a.rootrem(3,x,x,w) || a.pow(2,w[0],w) || a.lcm(b,w[1],w)) abort();
+        for(unsigned op=0;op<10;++op) {
+            x=a; y=b;
+            bool ok=false;
+            switch(op) {
+                case 0: ok=a.bit_and(b,x);break;
+                case 1: ok=a.bit_or(b,x);break;
+                case 2: ok=a.bit_xor(b,x);break;
+                case 3: ok=a.bit_not(x);break;
+                case 4: ok=a.shl(shift,x);break;
+                case 5: ok=a.shr(shift,x);break;
+                case 6: ok=a.gcd(b,x,y);break;
+                case 7: ok=a.lcm(b,x,w);break;
+                case 8: ok=a.pow(e,x,w);break;
+                case 9: ok=a.rootrem(e,x,y,w);break;
+            }
+            printf(" %d",int(ok)); print(x); if(op==9) print(y);
+        }
         puts("");
     }
 }

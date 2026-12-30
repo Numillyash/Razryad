@@ -97,4 +97,6 @@ python -B tests/native.py build/cpp.exe build/rust/release/examples/replay.exe
 [Razryad Fixed](embedded/README.md) — отдельный экспериментальный профиль
 после v0.1.0: C++11 и Rust no_std, слова по 16 бит, ёмкость задаётся при
 компиляции. Сравнение, сложение, вычитание, умножение и евклидово деление
-проверены на ПК и в симуляторе ATmega328P. В настольные архивы не входит.
+проверены на ПК и в симуляторе ATmega328P. Доступны также побитовые операции,
+сдвиги, НОД, НОК, степени, корни и [пример Arduino Uno](embedded/arduino/FixedDemo/FixedDemo.ino).
+[Сравнение W8, W16 и W32](embedded/avr/README.md). В настольные архивы не входит.

@@ -14,6 +14,7 @@
 #ifndef RAZRYAD_EMBEDDED_FIXED_HPP
 #define RAZRYAD_EMBEDDED_FIXED_HPP
 
+#include "mac.hpp"
 #include <stddef.h>
 #include <stdint.h>
 
@@ -36,7 +37,10 @@ public:
     bool negative() const { return neg_; }
 
     // Out-of-range indices read as zero rather than invoking UB.
-    uint16_t word(size_t i) const { return i < N ? w_[i] : 0; }
+    uint16_t (word)(size_t i) const { return i < N ? w_[i] : 0; }
+
+    // Arduino defines word(...) as a macro. Use limb() in sketches.
+    uint16_t limb(size_t i) const { return (word)(i); }
 
     // Loads len little-endian words. len > N fails (object unchanged).
     // len == 0 loads zero (words may be NULL). A zero magnitude is
@@ -100,12 +104,12 @@ public:
         size_t used = N;
         while (used && !b.w_[used-1]) --used;
         for (size_t i = 0; i < N; ++i) {
-            const uint32_t x = w_[i];
+            const uint16_t x = w_[i];
             if (!x) continue;
             if (used > N-i) return false;
             uint32_t carry = 0;
             for (size_t j = 0; j < used; ++j) {
-                const uint32_t t = x*b.w_[j] + scratch.w_[i+j] + carry;
+                const uint32_t t = mac16(x,b.w_[j],scratch.w_[i+j],uint16_t(carry));
                 scratch.w_[i+j] = uint16_t(t);
                 carry = t >> 16;
             }
@@ -162,7 +166,149 @@ public:
         return true;
     }
 
+    // Bitwise operations use infinite sign extension, not modular wraparound.
+    bool bit_and(const Fixed& b, Fixed& out) const { return bits(b, out, '&'); }
+    bool bit_or(const Fixed& b, Fixed& out) const { return bits(b, out, '|'); }
+    bool bit_xor(const Fixed& b, Fixed& out) const { return bits(b, out, '^'); }
+    bool bit_not(Fixed& out) const { return bits(*this, out, '~'); }
+
+    bool shl(size_t k, Fixed& out) const {
+        if (&out == this) return false;
+        if (is_zero()) { out.set_zero(); return true; }
+        if (k > 16*N - length()) return false;
+        out = *this;
+        while (k--) out.left();
+        return true;
+    }
+    bool shr(size_t k, Fixed& out) const {
+        if (&out == this) return false;
+        out = *this;
+        bool lost = false;
+        while (k-- && !out.is_zero()) {
+            lost |= (out.w_[0] & 1u) != 0;
+            out.right();
+        }
+        if (neg_ && lost) inc_mag(out);
+        return true;
+    }
+
+    // Binary GCD: operate on two caller-owned magnitudes.
+    bool gcd(const Fixed& b, Fixed& out, Fixed& tmp) const {
+        if (!distinct(b, out, tmp)) return false;
+        out = *this; tmp = b;
+        out.neg_ = tmp.neg_ = false;
+        if (out.is_zero()) { out = tmp; return true; }
+        if (tmp.is_zero()) return true;
+        size_t common = 0;
+        while (!((out.w_[0] | tmp.w_[0]) & 1u)) {
+            out.right(); tmp.right(); ++common;
+        }
+        while (!(out.w_[0] & 1u)) out.right();
+        while (!tmp.is_zero()) {
+            while (!(tmp.w_[0] & 1u)) tmp.right();
+            if (cmp_mag(out,tmp) > 0) {
+                mag_sub(out,tmp,out);
+                while (!(out.w_[0] & 1u)) out.right();
+            } else mag_sub(tmp,out,tmp);
+        }
+        while (common--) out.left();
+        return true;
+    }
+
+    // Work arrays must not overlap inputs or outputs.
+    bool lcm(const Fixed& b, Fixed& out, Fixed (&work)[3]) const {
+        if (!valid_work(b,out,work)) return false;
+        if (is_zero() || b.is_zero()) { out.set_zero(); return true; }
+        gcd(b,work[0],work[1]);
+        divrem(work[0],work[1],work[2]);
+        if (!work[1].mul(b,out,work[0])) return false;
+        out.neg_ = false;
+        return true;
+    }
+    bool pow(uint16_t e, Fixed& out, Fixed (&work)[3]) const {
+        if (!valid_work(*this,out,work)) return false;
+        Fixed& a = work[0]; Fixed& t = work[1];
+        a.set_zero(); a.w_[0] = 1;
+        for (uint16_t mask = 0x8000u; mask; mask >>= 1) {
+            if (mask > e) continue;
+            if (!a.mul(a,t,work[2])) return false;
+            if (mask & e) {
+                if (!t.mul(*this,a,work[2])) return false;
+            } else a = t;
+        }
+        out = a;
+        return true;
+    }
+    bool rootrem(uint16_t k, Fixed& q, Fixed& r, Fixed (&work)[3]) const {
+        if (!k || (neg_ && !(k&1u)) || !distinct(*this,q,r) ||
+            !valid_work(*this,q,work) || !valid_work(*this,r,work)) return false;
+        q.set_zero();
+        const size_t n = length();
+        for (size_t i = n ? (n-1)/k+1 : 0; i-- > 0;) {
+            const uint16_t bit = uint16_t(1u << (i%16));
+            q.w_[i/16] |= bit;
+            if (!q.pow(k,r,work) || cmp_mag(r,*this)>0) q.w_[i/16] ^= bit;
+        }
+        q.pow(k,r,work); // accepted magnitude fits
+        mag_sub(*this,r,r);
+        q.neg_ = neg_;
+        r.neg_ = neg_ && !r.is_zero();
+        return true;
+    }
+
 private:
+    bool distinct(const Fixed& b, Fixed& x, Fixed& y) const {
+        return &x!=&y && &x!=this && &x!=&b && &y!=this && &y!=&b;
+    }
+    bool valid_work(const Fixed& b, Fixed& out, Fixed (&w)[3]) const {
+        for (size_t i=0;i<3;++i) if (!distinct(b,out,w[i])) return false;
+        return true;
+    }
+    size_t length() const {
+        size_t n=16*N;
+        while (n && !(w_[(n-1)/16] & (1u<<((n-1)%16)))) --n;
+        return n;
+    }
+    void left() {
+        uint16_t c=0;
+        for(size_t i=0;i<N;++i){
+            const uint16_t x=w_[i];
+            w_[i]=uint16_t((x<<1)|c);
+            c=x>>15;
+        }
+    }
+    void right() {
+        uint16_t c=0;
+        for(size_t i=N;i-- > 0;){
+            const uint16_t x=w_[i];
+            w_[i]=uint16_t((x>>1)|c);
+            c=uint16_t(x<<15);
+        }
+    }
+    static uint16_t tc(uint16_t x,bool negative,uint32_t& carry) {
+        if (!negative) return x;
+        const uint32_t t=uint32_t(uint16_t(~x))+carry;
+        carry=t>>16;
+        return uint16_t(t);
+    }
+    bool bits(const Fixed& b,Fixed& out,char op) const {
+        if (&out==this || &out==&b) return false;
+        const bool sign=op=='&' ? neg_ && b.neg_ : op=='|' ? neg_ || b.neg_
+                        : op=='^' ? neg_!=b.neg_ : !neg_;
+        // A negative result with all low words zero is -2^(16N), not zero.
+        for(int pass=sign?0:1;pass<2;++pass){
+            uint32_t ca=1,cb=1,cr=1;
+            for(size_t i=0;i<N;++i){
+                const uint16_t x=tc(w_[i],neg_,ca), y=tc(b.w_[i],b.neg_,cb);
+                const uint16_t z=op=='&' ? x&y : op=='|' ? x|y : op=='^' ? x^y : uint16_t(~x);
+                const uint16_t m=tc(z,sign,cr);
+                if(pass) out.w_[i]=m;
+            }
+            if(sign && cr) return false;
+        }
+        out.neg_=sign;
+        return true;
+    }
     uint16_t w_[N];
     bool neg_;
 

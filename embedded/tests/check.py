@@ -1,4 +1,6 @@
 """Differential checks including unchanged outputs and canonical zero."""
+from itertools import islice
+import math
 import random
 import subprocess
 import sys
@@ -36,6 +38,23 @@ def vectors(n, count):
         r = a % abs(b) if b else b
         q = (a-r)//b if b else a
         result += [int(bool(b))] + encode(q) + encode(r)
+        shift = (0,1,15,16,17,bits-1,bits,65535)[i%8]
+        e = (0,1,2,3,4,5,7,16,31)[i%9] if n<=8 else (31,32,63)[i%3]
+        src += [shift,e]
+        for v in (a&b,a|b,a^b,~a,a<<shift if shift<bits else (limit+1 if a else 0),
+                  a>>shift,math.gcd(a,b),math.lcm(a,b),a**e):
+            ok = abs(v)<=limit
+            result += [int(ok)] + encode(v if ok else a)
+        if not e or (a<0 and e%2==0):
+            result += [0]+encode(a)+encode(b)
+        else:
+            lo,hi=0,1<<((abs(a).bit_length()+e-1)//e)
+            while hi-lo>1:
+                mid=(lo+hi)//2
+                if mid**e<=abs(a): lo=mid
+                else: hi=mid
+            root=-lo if a<0 else lo
+            result += [1]+encode(root)+encode(a-root**e)
         yield " ".join(map(str,src)), " ".join(map(str,result))
 
 
@@ -43,14 +62,16 @@ def main():
     if not sys.argv[1:]:
         raise SystemExit("check.py HOST ...")
     for n,count in ((1,25000),(8,70000),(32,5000),(128,1500)):
-        rows = list(vectors(n,count))
-        text = "".join(x+"\n" for x,_ in rows)
+        source = vectors(n,count)
+        while rows := list(islice(source, 4096)):
+            text = "".join(x+"\n" for x,_ in rows)
+            for driver in sys.argv[1:]:
+                p = subprocess.run([Path(driver).resolve(),str(n)],input=text,text=True,
+                                   stdout=subprocess.PIPE,timeout=180,check=True)
+                for (src,want),got in zip(rows,p.stdout.splitlines(),strict=True):
+                    if want!=got:
+                        raise ValueError((driver,n,src,want,got))
         for driver in sys.argv[1:]:
-            p = subprocess.run([Path(driver).resolve(),str(n)],input=text,text=True,
-                               stdout=subprocess.PIPE,timeout=180,check=True)
-            for (src,want),got in zip(rows,p.stdout.splitlines(),strict=True):
-                if want!=got:
-                    raise ValueError((driver,n,src,want,got))
             print(driver,n*16,count,"OK")
 
 
