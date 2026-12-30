@@ -1,4 +1,6 @@
 /rust/target/
+/embedded/target/
+/embedded/avr/target/
 /abi/rust/target/
 /bindings/csharp/**/bin/
 /bindings/csharp/**/obj/

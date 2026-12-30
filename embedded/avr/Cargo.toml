@@ -1,0 +1,20 @@
+[package]
+name = "fixed-probe"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["staticlib"]
+
+[dependencies]
+razryad-fixed = { path = ".." }
+
+[features]
+wide = []
+
+[profile.release]
+panic = "abort"
+opt-level = "s"
+lto = true
+codegen-units = 1
