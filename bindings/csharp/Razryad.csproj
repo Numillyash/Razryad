@@ -5,6 +5,7 @@
     <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
     <PackageLicenseExpression>Apache-2.0</PackageLicenseExpression>
     <Version>0.1.0</Version>
+    <DebugType Condition="'$(Configuration)' == 'Release'">none</DebugType>
   </PropertyGroup>
   <ItemGroup><Compile Remove="test/**/*.cs" /></ItemGroup>
 </Project>

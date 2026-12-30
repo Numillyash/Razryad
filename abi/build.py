@@ -27,8 +27,13 @@ def main():
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / "cargo"
     run(*CXX, "abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))
+    flags = os.environ.get("CARGO_ENCODED_RUSTFLAGS")
+    if flags is None:
+        flags = "\x1f".join(os.environ.get("RUSTFLAGS", "").split())
+    flags = (flags + "\x1f" if flags else "") + f"--remap-path-prefix={ROOT}=razryad"
     run("cargo", "build", "--release", "--offline", "--locked", "--manifest-path",
-        "abi/rust/Cargo.toml", "--target-dir", target)
+        "abi/rust/Cargo.toml", "--target-dir", target,
+        env=dict(os.environ, CARGO_ENCODED_RUSTFLAGS=flags))
     rust = PREFIX+"razryad_rust"+EXT
     shutil.copyfile(target/"release"/rust, OUT/rust)
     if args.java:
