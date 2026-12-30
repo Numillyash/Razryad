@@ -94,6 +94,8 @@ python -B tests/native.py build/cpp.exe build/rust/release/examples/replay.exe
 
 ## Микроконтроллеры
 
+[RP2040 и ESP32-C3: симуляция C++ и Rust, сравнение умножения](embedded/sim/README.md)
+
 [Razryad Fixed](embedded/README.md) — отдельный экспериментальный профиль
 после v0.1.0: C++11 и Rust no_std, слова по 16 бит, ёмкость задаётся при
 компиляции. Сравнение, сложение, вычитание, умножение и евклидово деление

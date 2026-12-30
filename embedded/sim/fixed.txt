@@ -1,0 +1,12 @@
+pico cpp 8 - 3900 142 {'status': 0, 'instructions': 63725, 'stack': 184}
+pico cpp 128 - 1612 1288 {'status': 0, 'instructions': 5853845, 'stack': 112}
+pico cpp 8 - 3900 142 {'status': 2, 'instructions': 1527, 'stack': 96}
+pico rust 8 - 3552 88 {'status': 0, 'instructions': 57429, 'stack': 264}
+pico rust 128 - 1356 1288 {'status': 0, 'instructions': 5331490, 'stack': 168}
+pico rust 8 - 3552 88 {'status': 2, 'instructions': 1153, 'stack': 176}
+c3 cpp 8 - 4492 142 {'status': 0}
+c3 cpp 128 - 1892 1288 {'status': 0}
+c3 cpp 8 - 4492 142 {'status': 2}
+c3 rust 8 - 4752 88 {'status': 0}
+c3 rust 128 - 1576 1288 {'status': 0}
+c3 rust 8 - 4752 88 {'status': 2}
