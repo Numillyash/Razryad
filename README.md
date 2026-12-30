@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[Гибридный НОД Лемера в W64: C++ и Rust](bench/native64/lehmer.md)
+
 [Профиль x86-64: ускорение квадрата и деления](bench/native64/square-div.md)
 
 [Как ускорилось умножение: W64, Карацуба, BMI2/ADX и Toom-3](bench/native64/leaf.md)

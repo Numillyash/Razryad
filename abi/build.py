@@ -26,15 +26,18 @@ def main():
     parser.add_argument("--dotnet", action="store_true")
     parser.add_argument("--w64", action="store_true", help="native x86-64 profile")
     parser.add_argument("--adx", action="store_true", help="enable runtime BMI2/ADX dispatch in W64 C++")
+    parser.add_argument("--lehmer", action="store_true", help="enable W64 batched GCD in both providers")
     args = parser.parse_args()
-    if args.adx and not args.w64:
-        parser.error("--adx requires --w64")
+    if (args.adx or args.lehmer) and not args.w64:
+        parser.error("--adx and --lehmer require --w64")
     source = ROOT
     if args.w64:
-        OUT = OUT / ("w64-adx" if args.adx else "w64")
+        OUT = OUT / ("w64" + ("-adx" if args.adx else "") + ("-lehmer" if args.lehmer else ""))
         source = OUT / "source"
         generator = "accelerated.py" if args.adx else "profile_w64.py"
         run(sys.executable, "-B", ROOT / "bench/native64" / generator, source)
+        if args.lehmer:
+            run(sys.executable, "-B", ROOT / "bench/native64/enable_gcd.py", source)
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / "cargo"
     run(*CXX, source/"abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))
