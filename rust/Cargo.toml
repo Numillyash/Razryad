@@ -2,5 +2,8 @@
 name = "razryad"
 version = "0.1.0"
 edition = "2021"
+license = "Apache-2.0"
+repository = "https://github.com/Numillyash/Razryad"
+description = "Arbitrary-precision signed and unsigned integers with 32-bit limbs"
 
 [dependencies]
