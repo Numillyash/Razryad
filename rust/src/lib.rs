@@ -6,6 +6,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod karatsuba;
 mod words;
 
 use std::cmp::Ordering;
