@@ -6,10 +6,7 @@ from build import OUT, EXT, SRC
 from run import batch, groups
 
 
-def main():
-    directory = OUT/"borrow"
-    directory.mkdir(exist_ok=True)
-    s = (OUT/"w64/cpp/razryad.hpp").read_text()
+def explicit_borrow(s):
     i = s.index("    __uint128_t borrow",s.index("inline void BigInt::buf_sub"))
     j = s.index("    words::trim(a);", i)
     s = s[:i]+"""    std::uint64_t borrow = 0;
@@ -21,6 +18,14 @@ def main():
         borrow = (x < y) | (diff < borrow);
     }
 """+s[j:]
+    return s
+
+
+def main():
+    directory = OUT/"borrow"
+    directory.mkdir(exist_ok=True)
+    s = (OUT/"w64/cpp/razryad.hpp").read_text()
+    s = explicit_borrow(s)
     (directory/"razryad.hpp").write_text(s)
     for src,name in [(SRC/"timer.cpp","timer"),(OUT/"w64/cpp/replay.cpp","replay")]:
         (directory/src.name).write_bytes(src.read_bytes())
