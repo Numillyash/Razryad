@@ -1,4 +1,5 @@
 """Run from repository root: python bench/compare.py CPP_EXE RUST_EXE > results.csv"""
+import argparse
 import csv
 import math
 import operator
@@ -64,12 +65,25 @@ def measure(name, exe, op, data, repeats, expected):
 
 
 def main():
-    cpp, rust = map(Path, sys.argv[1:])
-    engines = dict(cpp=cpp.resolve(), rust=rust.resolve(), python=None)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("cpp", type=Path)
+    parser.add_argument("rust", type=Path)
+    parser.add_argument("--external", type=Path, help="directory with gmp, boost, openssl and bench-num drivers")
+    args = parser.parse_args()
+    engines = dict(cpp=args.cpp.resolve(), rust=args.rust.resolve(), python=None)
+    if args.external:
+        for name in ("gmp", "boost", "openssl", "bench-num"):
+            engines[name] = (args.external / name).resolve()
     out = csv.writer(sys.stdout, lineterminator="\n")
     out.writerow(["op", "bits_or_n", "engine", "sample", "inputs", "repeats", "elapsed_ns"])
     for op, size, data in groups():
+        if args.external and op in ("factorial", "sqrtrem"):
+            continue
         expected = list(reference(OPS[op], data))
+        # Reject any mismatch before collecting the first timing sample.
+        for name, exe in engines.items():
+            if exe is not None:
+                measure(name, exe, op, data, 1, expected)
         counts = {}
         for name, exe in engines.items():
             n = 1
@@ -80,9 +94,9 @@ def main():
                 n *= 8
             counts[name] = max(1, round(5000000 * n / max(dt, 1)))
         times = {key: [] for key in engines}
-        for sample in range(9):
+        for sample in range(2 * len(engines) if args.external else 9):
             order = list(engines)
-            k = sample % 3
+            k = sample % len(order)
             for name in order[k:] + order[:k]:
                 n = counts[name]
                 dt = measure(name, engines[name], op, data, n, expected)

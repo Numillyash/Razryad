@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[Сравнение с GMP, Boost, OpenSSL, num-bigint и Python](docs/external.ru.md) · 64–2048 бит, Linux/WSL
+
 Лицензия: [Apache License 2.0](LICENSE) · [Авторы и происхождение кода](AUTHORS.md)
 
 [Скорость и точность: C++ и Rust против CPython](docs/benchmarks.ru.md) — НОД, НОК, степени, корни, факториал и базовая арифметика.

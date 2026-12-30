@@ -1,0 +1,9 @@
+[package]
+name = "bench-num"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+num-bigint = "0.4"
+num-integer = "0.1"
