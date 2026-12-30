@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[Как ускорилось умножение: W64, Карацуба, BMI2/ADX и Toom-3](bench/native64/leaf.md)
+
 На x86-64 доступна [сборка W64 для C++ и Rust](docs/bindings.ru.md#из-исходников)
 с общим C ABI v1. Команда: `python -B abi/build.py --w64`. По умолчанию — W32.
 
