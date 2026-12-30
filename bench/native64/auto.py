@@ -18,33 +18,37 @@ def materialize():
         dest.write_bytes(sp.check_output(["git","show",f"{BASE}:{name}"],cwd=ROOT))
     for variant in ("school","auto"):
         dst = OUT/variant
-        generate_cpp.generate(original,dst)
-        generate_rust.generate(original,dst)
-        cpp = dst/"cpp/razryad.hpp"
-        header = explicit_borrow(cpp.read_text(encoding="utf-8"))
-        timer = (original/"bench/native.cpp").read_text(encoding="utf-8")
-        (dst/"bench").mkdir(exist_ok=True)
-        (dst/"bench/native.cpp").write_text(timer.replace("vector<std::uint32_t>",
-                                                         "vector<std::uint64_t>"),encoding="utf-8")
-        if variant=="auto":
-            # Share the tested kernels, not the old W32-to-W64 packing wrappers.
-            kernel = (original/"cpp/karatsuba.hpp").read_text(encoding="utf-8")
-            kernel = kernel[kernel.index("namespace razryad::desktop"):kernel.index("// Exact opt-in")]
-            header = header.replace("namespace razryad {",kernel+"}\nnamespace razryad {",1)
-            key = "    BigUint mul(const BigUint& other) const"
-            assert header.count(key)==1
-            header = header.replace(key,(SRC/"dispatch.hpp").read_text()+key.replace("mul(","mul_school("))
-            rust = dst/"rust/src/lib.rs"
-            source = rust.read_text(encoding="utf-8")
-            kernel = (original/"rust/src/karatsuba.rs").read_text(encoding="utf-8")
-            (dst/"rust/src/karatsuba.rs").write_text(kernel.split("kernel!(w32")[0]+
-                                                    "kernel!(w64, u64, u128);\n",encoding="utf-8")
-            key = "    pub fn mul(&self, other: &Self) -> Self {"
-            assert source.count(key)==2
-            source = source.replace("mod words;","mod words;\nmod karatsuba;")
-            source = source.replace(key,(SRC/"dispatch.rs").read_text()+key.replace("mul(","mul_school("),1)
-            rust.write_text(source,encoding="utf-8")
-        cpp.write_text(header,encoding="utf-8")
+        generate(original, dst, variant)
+
+
+def generate(original, dst, variant="auto"):
+    generate_cpp.generate(original,dst)
+    generate_rust.generate(original,dst)
+    cpp = dst/"cpp/razryad.hpp"
+    header = explicit_borrow(cpp.read_text(encoding="utf-8"))
+    timer = (original/"bench/native.cpp").read_text(encoding="utf-8")
+    (dst/"bench").mkdir(exist_ok=True)
+    (dst/"bench/native.cpp").write_text(timer.replace("vector<std::uint32_t>",
+                                                     "vector<std::uint64_t>"),encoding="utf-8")
+    if variant=="auto":
+        # Share the tested kernels, not the old W32-to-W64 packing wrappers.
+        kernel = (original/"cpp/karatsuba.hpp").read_text(encoding="utf-8")
+        kernel = kernel[kernel.index("namespace razryad::desktop"):kernel.index("// Exact opt-in")]
+        header = header.replace("namespace razryad {",kernel+"}\nnamespace razryad {",1)
+        key = "    BigUint mul(const BigUint& other) const"
+        assert header.count(key)==1
+        header = header.replace(key,(SRC/"dispatch.hpp").read_text()+key.replace("mul(","mul_school("))
+        rust = dst/"rust/src/lib.rs"
+        source = rust.read_text(encoding="utf-8")
+        kernel = (original/"rust/src/karatsuba.rs").read_text(encoding="utf-8")
+        (dst/"rust/src/karatsuba.rs").write_text(kernel.split("kernel!(w32")[0]+
+                                                "kernel!(w64, u64, u128);\n",encoding="utf-8")
+        key = "    pub fn mul(&self, other: &Self) -> Self {"
+        assert source.count(key)==2
+        source = source.replace("mod words;","mod words;\nmod karatsuba;")
+        source = source.replace(key,(SRC/"dispatch.rs").read_text()+key.replace("mul(","mul_school("),1)
+        rust.write_text(source,encoding="utf-8")
+    cpp.write_text(header,encoding="utf-8")
 
 
 def build():

@@ -1,0 +1,5 @@
+0dc723a5559f43bbed6ca949851fc8ce37933c1b84e2ca2961ae1db3bb8fdd73  cpp/razryad.hpp
+0146734ad255bc812b2da1a46f852efc7837af9bd4198dd07b1cf7b3d4ed6083  cpp/karatsuba.hpp
+6f5fadb44282fd1fb8b7e544df7782eb4cecfbcb0016bd017ae7e149c66967c1  rust/src/lib.rs
+84264a971deca6f01d77bddc37d94c8f2c004cb3380b0bb2d4ddca0edc5040eb  rust/src/karatsuba.rs
+1feac9acefa2a8ef8c26ad66afaa9cb9b11f1e63f5e19bdba66166a85f9845b0  rust/src/words.rs

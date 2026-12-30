@@ -35,7 +35,7 @@ bool small_arg(const rz_int* x, std::uint32_t& out)
     if (v.sign() < 0) {
         return false;
     }
-    const std::vector<std::uint32_t>& w = v.magnitude().words();
+    const auto& w = v.magnitude().words();
     if (w.size() > 1) {
         return false; // above 2^32 - 1, hence above the limit
     }

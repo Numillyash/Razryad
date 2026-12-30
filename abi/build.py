@@ -20,19 +20,26 @@ def run(*args, **kw):
 
 
 def main():
+    global OUT
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java", action="store_true")
     parser.add_argument("--dotnet", action="store_true")
+    parser.add_argument("--w64", action="store_true", help="native x86-64 profile")
     args = parser.parse_args()
+    source = ROOT
+    if args.w64:
+        OUT = OUT / "w64"
+        source = OUT / "source"
+        run(sys.executable, "-B", "bench/native64/profile_w64.py", source)
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / "cargo"
-    run(*CXX, "abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))
+    run(*CXX, source/"abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))
     flags = os.environ.get("CARGO_ENCODED_RUSTFLAGS")
     if flags is None:
         flags = "\x1f".join(os.environ.get("RUSTFLAGS", "").split())
     flags = (flags + "\x1f" if flags else "") + f"--remap-path-prefix={ROOT}=razryad"
     run("cargo", "build", "--release", "--offline", "--locked", "--manifest-path",
-        "abi/rust/Cargo.toml", "--target-dir", target,
+        source/"abi/rust/Cargo.toml", "--target-dir", target,
         env=dict(os.environ, CARGO_ENCODED_RUSTFLAGS=flags))
     rust = PREFIX+"razryad_rust"+EXT
     shutil.copyfile(target/"release"/rust, OUT/rust)

@@ -78,7 +78,7 @@ fn small(n: &N) -> Result<u32, i32> {
     }
     match n.magnitude().words() {
         [] => Ok(0),
-        [x] if *x <= 10000 => Ok(*x),
+        [x] if *x <= 10000 => Ok(*x as u32),
         _ => Err(DOMAIN),
     }
 }
