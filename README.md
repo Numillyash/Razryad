@@ -29,3 +29,6 @@ python -B tests/check_vectors.py
 
 Команда проверяет [примеры](tests/integers.json) средствами Python 3.10+.
 Она не тестирует ещё не перенесённую библиотеку.
+
+[Архитектура Core v1](docs/core-v1.ru.md) · [Происхождение модулей](docs/sources.ru.md).
+Проверка моделей хранения: `python -B tests/check_storage.py` (не замер скорости).
