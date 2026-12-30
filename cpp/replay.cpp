@@ -90,7 +90,35 @@ int main()
         const std::vector<std::string> t = split(line);
         const std::string& op = t[0];
 
-        if (op == "add" || op == "sub" || op == "mul") {
+        if (op == "not" || op == "fib") {
+            if (t.size() != 2) { emit_invalid(); continue; }
+            const auto a = BigInt::parse(t[1]);
+            if (!a) { emit_invalid(); continue; }
+            unsigned long n;
+            if (op == "not") emit(a->bit_not().to_string());
+            else if (factorial_arg(t[1], n)) emit(BigInt::fibonacci(n).to_string());
+            else emit("domain");
+        } else if (op == "and" || op == "or" || op == "xor" || op == "shl" ||
+                   op == "shr" || op == "rootrem" || op == "binom") {
+            if (t.size() != 3) { emit_invalid(); continue; }
+            const auto a = BigInt::parse(t[1]), b = BigInt::parse(t[2]);
+            if (!a || !b) { emit_invalid(); continue; }
+            unsigned long n, k;
+            if (op == "and") emit(a->bit_and(*b).to_string());
+            else if (op == "or") emit(a->bit_or(*b).to_string());
+            else if (op == "xor") emit(a->bit_xor(*b).to_string());
+            else if (!exponent_arg(t[2], k)) emit("domain");
+            else if (op == "shl") emit(a->shl(k).to_string());
+            else if (op == "shr") emit(a->shr(k).to_string());
+            else if (op == "binom") {
+                if (factorial_arg(t[1], n)) emit(BigInt::binomial(n,k).to_string());
+                else emit("domain");
+            } else if (!k || (a->sign() < 0 && k % 2 == 0)) emit("domain");
+            else {
+                const auto [r, rem] = a->rootrem(k);
+                emit(r.to_string() + " " + rem.to_string());
+            }
+        } else if (op == "add" || op == "sub" || op == "mul") {
             if (t.size() != 3) { emit_invalid(); continue; }
             const auto a = BigInt::parse(t[1]);
             const auto b = BigInt::parse(t[2]);

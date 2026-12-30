@@ -42,6 +42,37 @@ fn pow_arg(token: &str) -> Result<u64, ()> {
     Ok(if words.is_empty() { 0 } else { words[0] as u64 })
 }
 
+fn extended(t: &[&str]) -> Result<String, &'static str> {
+    let unary = matches!(t[0], "not" | "fib");
+    if t.len() != if unary { 2 } else { 3 } {
+        return Err("invalid");
+    }
+    let a = BigInt::parse(t[1]).ok_or("invalid")?;
+    if t[0] == "not" {
+        return Ok(a.bit_not().to_dec());
+    }
+    let n = || factorial_arg(t[1]).map(|x| x as u32).map_err(|_| "domain");
+    if t[0] == "fib" {
+        return Ok(BigInt::fibonacci(n()?).to_dec());
+    }
+    let b = BigInt::parse(t[2]).ok_or("invalid")?;
+    let k = || pow_arg(t[2]).map(|x| x as u32).map_err(|_| "domain");
+    Ok(match t[0] {
+        "and" => a.bit_and(&b),
+        "or" => a.bit_or(&b),
+        "xor" => a.bit_xor(&b),
+        "shl" => a.shl(k()?),
+        "shr" => a.shr(k()?),
+        "binom" => BigInt::binomial(n()?, k()?),
+        "rootrem" => {
+            let (r, rem) = a.rootrem(k()?).ok_or("domain")?;
+            return Ok(format!("{r} {rem}"));
+        }
+        _ => return Err("invalid"),
+    }
+    .to_dec())
+}
+
 fn main() {
     let stdin = io::stdin();
     let stdout = io::stdout();
@@ -54,6 +85,9 @@ fn main() {
         }
         let op = tokens[0];
         let result: String = match op {
+            "and" | "or" | "xor" | "shl" | "shr" | "not" | "rootrem" | "fib" | "binom" => {
+                extended(&tokens).unwrap_or_else(String::from)
+            }
             "add" | "sub" | "mul" => {
                 if tokens.len() != 3 {
                     "invalid".into()

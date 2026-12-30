@@ -415,14 +415,24 @@ public:
     static BigUint factorial(unsigned n)
     {
         if (n > 10000) throw std::domain_error("factorial limit");
-        BigUint acc = from_words(std::vector<std::uint32_t>{1});
-        for (unsigned k = 2; k <= n; ++k) {
-            acc = acc.mul(from_words(
-                    std::vector<std::uint32_t>{k}));
-        }
-        return acc;
+        return product(2, n);
     }
 
+private:
+    static BigUint product(unsigned lo, unsigned hi)
+    {
+        if (hi < lo) return from_words({1});
+        if (hi - lo <= 3) {
+            // At most four factors <= 10000, so the leaf fits in u64.
+            std::uint64_t v = 1;
+            for (unsigned i = lo; i <= hi; ++i) v *= i;
+            return from_words({std::uint32_t(v), std::uint32_t(v >> 32)});
+        }
+        const unsigned mid = lo + (hi-lo)/2;
+        return product(lo, mid).mul(product(mid+1, hi));
+    }
+
+public:
     const std::vector<std::uint32_t>& words() const { return words_; }
 
 private:
@@ -589,6 +599,62 @@ public:
         return {from_biguint(std::move(s)), std::move(r)};
     }
 
+    // Truncate odd roots of negatives toward zero; remainder has input sign.
+    std::pair<BigInt, BigInt> rootrem(std::uint32_t degree) const
+    {
+        if (!degree || (sign_ < 0 && degree % 2 == 0))
+            throw std::domain_error("invalid root degree or sign");
+        if (degree == 1 || is_zero()) return {*this, BigInt()};
+        if (degree == 2) {
+            auto [s, r] = sqrtrem();
+            return {std::move(s), from_biguint(std::move(r))};
+        }
+        const auto& w = mag_.words();
+        const size_t bits = w.size()*32 - words::detail::leading_zeros(w.back());
+        std::vector<std::uint32_t> digits((bits-1)/degree/32 + 1, 0);
+        // Keep a trial bit only when the exact power still fits.
+        for (size_t i = (bits-1)/degree + 1; i-- > 0;) {
+            const auto mask = std::uint32_t(1) << (i % 32);
+            digits[i/32] |= mask;
+            if (from_biguint(BigUint::from_words(digits)).pow(degree).mag_ > mag_)
+                digits[i/32] ^= mask;
+        }
+        BigInt root = from_biguint(BigUint::from_words(std::move(digits)));
+        root.sign_ = sign_;
+        return {root, sub(root.pow(degree))};
+    }
+
+    static BigInt binomial(std::uint32_t n, std::uint32_t k)
+    {
+        if (k > n) return {};
+        k = std::min(k, n-k);
+        BigUint acc = BigUint::from_words({1});
+        for (std::uint32_t i = 1; i <= k; ++i) {
+            acc = BigUint::divrem(acc.mul(BigUint::from_words({n-k+i})),
+                                  BigUint::from_words({i})).first;
+        }
+        return from_biguint(std::move(acc));
+    }
+
+    // Maintain (F(k), F(k+1)) while consuming index bits from the MSB.
+    static BigInt fibonacci(std::uint32_t n)
+    {
+        BigUint a, b = BigUint::from_words({1});
+        for (std::uint32_t mask = std::uint32_t(1) << 31; mask; mask >>= 1) {
+            if (mask > n) continue;
+            BigUint c = a.mul(b.add(b).sub(a));
+            BigUint d = a.square().add(b.square());
+            if (n & mask) {
+                b = c.add(d);
+                a = std::move(d);
+            } else {
+                a = std::move(c);
+                b = std::move(d);
+            }
+        }
+        return from_biguint(std::move(a));
+    }
+
     static BigInt factorial(unsigned n)
     {
         return from_biguint(BigUint::factorial(n));
@@ -612,6 +678,84 @@ public:
         }
         BigInt out = from_biguint(std::move(result));
         if (sign_ < 0 && (e & 1u)) out.sign_ = -1;
+        return out;
+    }
+
+    // Python-semantics bitwise operations on sign-magnitude values.
+    // and/or/xor run on sign-extended two's-complement words; a width of
+    // max(bitlen) + 1 bits keeps every sign bit consistent.
+    BigInt bit_and(const BigInt& other) const
+    {
+        return bitwise(other, 0);
+    }
+
+    BigInt bit_or(const BigInt& other) const
+    {
+        return bitwise(other, 1);
+    }
+
+    BigInt bit_xor(const BigInt& other) const
+    {
+        return bitwise(other, 2);
+    }
+
+    // ~x == -x - 1: a nonnegative magnitude grows by one, a negative one
+    // shrinks by one; zero normalizes back to positive.
+    BigInt bit_not() const
+    {
+        BigInt out;
+        if (mag_.is_zero()) {
+            out.sign_ = -1; // ~0 == -1
+            out.mag_ = BigUint::from_words(std::vector<std::uint32_t>{1});
+            return out;
+        }
+        std::vector<std::uint32_t> m = mag_.words();
+        if (sign_ < 0) {
+            // ~(-A) == A - 1 (A >= 1 here).
+            for (size_t i = 0; i < m.size(); ++i) {
+                if (m[i] != 0) {
+                    --m[i];
+                    break;
+                }
+                m[i] = 0xFFFFFFFFu;
+            }
+        } else {
+            // ~A == -(A + 1).
+            std::uint64_t carry = 1;
+            for (size_t i = 0; i < m.size() && carry != 0; ++i) {
+                const std::uint64_t t = std::uint64_t(m[i]) + carry;
+                m[i] = static_cast<std::uint32_t>(t);
+                carry = t >> 32;
+            }
+            if (carry != 0) {
+                m.push_back(1);
+            }
+        }
+        out.mag_ = BigUint::from_words(std::move(m));
+        // ~A is negative; ~(A - 1) is nonnegative (zero stays canonical).
+        out.sign_ = sign_ < 0 ? 1 : -1;
+        return out;
+    }
+
+    // a << k == a * 2^k; the sign is preserved, zero stays canonical.
+    BigInt shl(std::uint32_t k) const
+    {
+        auto m = mag_.words();
+        buf_shl(m, k);
+        BigInt out = from_biguint(BigUint::from_words(std::move(m)));
+        out.sign_ = sign_;
+        return out;
+    }
+
+    // Negative values round down iff a nonzero bit was discarded.
+    BigInt shr(std::uint32_t k) const
+    {
+        auto m = mag_.words();
+        const bool round = sign_ < 0 && buf_ctz(m) < k;
+        buf_shr(m, k);
+        if (round) m = words::add(m, {1});
+        BigInt out = from_biguint(BigUint::from_words(std::move(m)));
+        out.sign_ = sign_;
         return out;
     }
 
@@ -671,6 +815,11 @@ public:
 private:
     int sign_ = 1;
     BigUint mag_;
+
+    // Internal helpers for the bitwise operations; not part of the API.
+    static size_t bit_length(const BigUint& m);
+    static std::vector<std::uint32_t> bit_ext(const BigInt& x, size_t nw);
+    BigInt bitwise(const BigInt& other, int mode) const;
 
     // Internal helpers for the in-place binary gcd; not part of the API.
     static size_t buf_ctz(const std::vector<std::uint32_t>& v);
@@ -778,6 +927,79 @@ inline std::uint64_t BigInt::buf_to_u64(const std::vector<std::uint32_t>& v)
     const std::uint64_t lo = v.empty() ? 0 : v[0];
     const std::uint64_t hi = v.size() > 1 ? v[1] : 0;
     return lo | (hi << 32);
+}
+
+// Bit length of a magnitude: 0 for zero.
+inline size_t BigInt::bit_length(const BigUint& m)
+{
+    if (m.is_zero()) {
+        return 0;
+    }
+    const std::vector<std::uint32_t>& w = m.words();
+    return (w.size() - 1) * 32
+            + (32 - words::detail::leading_zeros(w.back()));
+}
+
+// Sign-extended two's-complement words of x in nw words: nonnegative
+// values pad with zeros; -A pads the complement of A - 1 with ones.
+inline std::vector<std::uint32_t> BigInt::bit_ext(const BigInt& x, size_t nw)
+{
+    std::vector<std::uint32_t> v(nw, 0);
+    if (x.sign_ < 0) {
+        std::vector<std::uint32_t> m = x.mag_.words();
+        for (size_t i = 0; i < m.size(); ++i) { // A >= 1: the borrow ends
+            if (m[i] != 0) {
+                --m[i];
+                break;
+            }
+            m[i] = 0xFFFFFFFFu;
+        }
+        for (size_t i = 0; i < m.size() && i < nw; ++i) {
+            v[i] = m[i];
+        }
+        for (size_t i = 0; i < nw; ++i) {
+            v[i] = ~v[i];
+        }
+        return v;
+    }
+    const std::vector<std::uint32_t>& w = x.mag_.words();
+    for (size_t i = 0; i < w.size() && i < nw; ++i) {
+        v[i] = w[i];
+    }
+    return v;
+}
+
+// mode: 0 = and, 1 = or, 2 = xor, over sign-extended words.
+inline BigInt BigInt::bitwise(const BigInt& other, int mode) const
+{
+    const size_t la = bit_length(mag_);
+    const size_t lb = bit_length(other.mag_);
+    const size_t width = (la > lb ? la : lb) + 1;
+    const size_t nw = (width + 31) / 32;
+    const std::vector<std::uint32_t> pa = bit_ext(*this, nw);
+    const std::vector<std::uint32_t> pb = bit_ext(other, nw);
+    std::vector<std::uint32_t> r(nw, 0);
+    for (size_t i = 0; i < nw; ++i) {
+        r[i] = mode == 0 ? (pa[i] & pb[i])
+             : mode == 1 ? (pa[i] | pb[i])
+                         : (pa[i] ^ pb[i]);
+    }
+    // The top bit decides the sign; a negative result converts back
+    // through two's-complement negation (~r + 1).
+    if ((r[nw - 1] & 0x80000000u) == 0) {
+        return from_biguint(BigUint::from_words(std::move(r)));
+    }
+    std::uint64_t carry = 1;
+    for (size_t i = 0; i < nw; ++i) {
+        const std::uint64_t t = std::uint64_t(~r[i]) + carry;
+        r[i] = static_cast<std::uint32_t>(t);
+        carry = t >> 32;
+    }
+    // carry is zero: the magnitude of a negative nw-bit value fits.
+    BigInt out;
+    out.mag_ = BigUint::from_words(std::move(r));
+    out.sign_ = out.mag_.is_zero() ? 1 : -1;
+    return out;
 }
 
 } // namespace razryad

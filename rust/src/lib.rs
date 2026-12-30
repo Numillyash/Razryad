@@ -251,13 +251,19 @@ impl BigUint {
         if n > FACTORIAL_MAX {
             return None;
         }
-        let mut acc = Self::from_words(vec![1]);
-        let mut k = 2u32;
-        while k <= n {
-            acc = acc.mul(&Self::from_words(vec![k]));
-            k += 1;
+        fn product(lo: u32, hi: u32) -> BigUint {
+            if hi < lo {
+                return BigUint::from_words(vec![1]);
+            }
+            if hi - lo <= 3 {
+                // At most four factors <= 10000.
+                let v: u64 = (lo..=hi).map(u64::from).product();
+                return BigUint::from_words(vec![v as u32, (v >> 32) as u32]);
+            }
+            let mid = lo + (hi - lo) / 2;
+            product(lo, mid).mul(&product(mid + 1, hi))
         }
-        Some(acc)
+        Some(product(2, n))
     }
 }
 
@@ -463,6 +469,71 @@ impl BigInt {
         Some((Self::from_magnitude(s), r))
     }
 
+    /// Odd negative roots truncate toward zero; the remainder has input sign.
+    pub fn rootrem(&self, degree: u32) -> Option<(Self, Self)> {
+        if degree == 0 || (self.sign < 0 && degree % 2 == 0) {
+            return None;
+        }
+        if degree == 1 || self.is_zero() {
+            return Some((self.clone(), Self::zero()));
+        }
+        if degree == 2 {
+            let (s, r) = self.sqrtrem()?;
+            return Some((s, Self::from_magnitude(r)));
+        }
+        let w = self.mag.words();
+        let bits = w.len() * 32 - w.last()?.leading_zeros() as usize;
+        let high = (bits - 1) / degree as usize;
+        let mut digits = vec![0u32; high / 32 + 1];
+        for i in (0..=high).rev() {
+            let mask = 1u32 << (i % 32);
+            digits[i / 32] |= mask;
+            let trial = Self::from_magnitude(BigUint::from_words(digits.clone()));
+            if trial.pow(degree).mag > self.mag {
+                digits[i / 32] ^= mask;
+            }
+        }
+        let root = Self {
+            sign: self.sign,
+            mag: BigUint::from_words(digits),
+        };
+        let rem = self.sub(&root.pow(degree));
+        Some((root, rem))
+    }
+
+    pub fn binomial(n: u32, k: u32) -> Self {
+        if k > n {
+            return Self::zero();
+        }
+        let k = k.min(n - k);
+        let mut acc = BigUint::from_words(vec![1]);
+        for i in 1..=k {
+            acc = acc
+                .mul(&BigUint::from_words(vec![n - k + i]))
+                .divrem(&BigUint::from_words(vec![i]))
+                .expect("positive index")
+                .0;
+        }
+        Self::from_magnitude(acc)
+    }
+
+    /// Fast doubling with state (F(k), F(k+1)).
+    pub fn fibonacci(n: u32) -> Self {
+        let mut a = BigUint::zero();
+        let mut b = BigUint::from_words(vec![1]);
+        for i in (0..32 - n.leading_zeros()).rev() {
+            let c = a.mul(&b.add(&b).sub(&a).expect("2F(k+1) >= F(k)"));
+            let d = a.square().add(&b.square());
+            (a, b) = if (n >> i) & 1 == 1 {
+                let sum = c.add(&d);
+                (d, sum)
+            } else {
+                (c, d)
+            };
+        }
+        Self::from_magnitude(a)
+    }
+
     /// n! for 0 <= n <= FACTORIAL_MAX; None beyond the bound.
     pub fn factorial(n: u32) -> Option<Self> {
         BigUint::factorial(n).map(Self::from_magnitude)
@@ -488,6 +559,83 @@ impl BigInt {
             sign: if e & 1 == 1 { self.sign } else { 1 },
             mag: result,
         }
+    }
+
+    // Python-semantics bitwise operations on sign-magnitude values.
+    // and/or/xor run on sign-extended two's-complement words; a width of
+    // max(bitlen) + 1 bits keeps every sign bit consistent.
+    pub fn bit_and(&self, other: &Self) -> Self {
+        self.bitwise(other, 0)
+    }
+
+    pub fn bit_or(&self, other: &Self) -> Self {
+        self.bitwise(other, 1)
+    }
+
+    pub fn bit_xor(&self, other: &Self) -> Self {
+        self.bitwise(other, 2)
+    }
+
+    /// ~x == -x - 1: a nonnegative magnitude grows by one, a negative one
+    /// shrinks by one; zero normalizes back to positive.
+    pub fn bit_not(&self) -> Self {
+        if self.mag.is_zero() {
+            // ~0 == -1
+            return Self {
+                sign: -1,
+                mag: BigUint::from_words(vec![1]),
+            };
+        }
+        let mut m = self.mag.words().to_vec();
+        if self.sign < 0 {
+            // ~(-A) == A - 1 (A >= 1 here).
+            for w in m.iter_mut() {
+                if *w != 0 {
+                    *w -= 1;
+                    break;
+                }
+                *w = u32::MAX;
+            }
+        } else {
+            // ~A == -(A + 1).
+            let mut carry = 1u64;
+            for slot in m.iter_mut() {
+                if carry == 0 {
+                    break;
+                }
+                let t = u64::from(*slot) + carry;
+                *slot = t as u32;
+                carry = t >> 32;
+            }
+            if carry != 0 {
+                m.push(1);
+            }
+        }
+        // ~A is negative; ~(A - 1) is nonnegative (zero stays canonical).
+        let sign = if self.sign < 0 { 1 } else { -1 };
+        Self {
+            sign,
+            mag: BigUint::from_words(m),
+        }
+    }
+
+    /// a << k == a * 2^k; the sign is preserved, zero stays canonical.
+    pub fn shl(&self, k: u32) -> Self {
+        let mut out = self.clone();
+        Self::buf_shl(&mut out.mag.words, k as usize);
+        out
+    }
+
+    /// Negative values round down iff a nonzero bit was discarded.
+    pub fn shr(&self, k: u32) -> Self {
+        let mut out = self.clone();
+        let m = &mut out.mag.words;
+        let round = self.sign < 0 && Self::buf_ctz(m) < k as usize;
+        Self::buf_shr(m, k as usize);
+        if round {
+            *m = words::add(m, &[1]);
+        }
+        out
     }
 
     /// Nonnegative binary gcd. gcd(0, 0) = 0.
@@ -530,6 +678,77 @@ impl BigInt {
         }
         Self::buf_shl(&mut a, za.min(zb));
         Self::from_magnitude(BigUint::from_words(a))
+    }
+
+    // Bit length of a magnitude: 0 for zero.
+    fn bit_length(m: &BigUint) -> usize {
+        match m.words().last() {
+            Some(&w) => (m.words().len() - 1) * 32 + (32 - w.leading_zeros() as usize),
+            None => 0,
+        }
+    }
+
+    // Sign-extended two's-complement words of x in nw words: nonnegative
+    // values pad with zeros; -A pads the complement of A - 1 with ones.
+    fn bit_ext(x: &Self, nw: usize) -> Vec<u32> {
+        let mut v = vec![0u32; nw];
+        if x.sign < 0 {
+            let mut m = x.mag.words().to_vec();
+            for w in m.iter_mut() {
+                // A >= 1: the borrow ends.
+                if *w != 0 {
+                    *w -= 1;
+                    break;
+                }
+                *w = u32::MAX;
+            }
+            for (slot, &w) in v.iter_mut().zip(m.iter()) {
+                *slot = w;
+            }
+            for slot in v.iter_mut() {
+                *slot = !*slot;
+            }
+            return v;
+        }
+        for (slot, &w) in v.iter_mut().zip(x.mag.words().iter()) {
+            *slot = w;
+        }
+        v
+    }
+
+    // mode: 0 = and, 1 = or, 2 = xor, over sign-extended words.
+    fn bitwise(&self, other: &Self, mode: u8) -> Self {
+        let la = Self::bit_length(&self.mag);
+        let lb = Self::bit_length(&other.mag);
+        let width = la.max(lb) + 1;
+        let nw = (width + 31) / 32;
+        let pa = Self::bit_ext(self, nw);
+        let pb = Self::bit_ext(other, nw);
+        let mut r = Vec::with_capacity(nw);
+        for i in 0..nw {
+            r.push(match mode {
+                0 => pa[i] & pb[i],
+                1 => pa[i] | pb[i],
+                _ => pa[i] ^ pb[i],
+            });
+        }
+        // The top bit decides the sign; a negative result converts back
+        // through two's-complement negation (!r + 1).
+        if r[nw - 1] & 0x8000_0000 == 0 {
+            return Self::from_magnitude(BigUint::from_words(r));
+        }
+        let mut carry = 1u64;
+        for slot in r.iter_mut() {
+            let t = u64::from(!*slot) + carry;
+            *slot = t as u32;
+            carry = t >> 32;
+        }
+        // carry is zero: the magnitude of a negative nw-bit value fits.
+        let mag = BigUint::from_words(r);
+        Self {
+            sign: if mag.is_zero() { 1 } else { -1 },
+            mag,
+        }
     }
 
     fn buf_ctz(v: &[u32]) -> usize {
