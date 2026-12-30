@@ -50,3 +50,4 @@ python -B tests/native.py build/cpp.exe build/rust/release/examples/replay.exe
 
 [Архитектура Core v1](docs/core-v1.ru.md) · [Происхождение модулей](docs/sources.ru.md).
 Проверка моделей хранения: `python -B tests/check_storage.py` (не замер скорости).
+[Сравнение представлений W32](experiment/README.md).
