@@ -1,3 +1,6 @@
 /rust/target/
+/abi/rust/target/
+/bindings/csharp/**/bin/
+/bindings/csharp/**/obj/
 /build/
 __pycache__/

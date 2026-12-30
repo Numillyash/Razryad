@@ -1,0 +1,64 @@
+"""Build local native providers and exercise C/Python, optionally JNI and .NET."""
+import argparse
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+
+ROOT = Path(__file__).resolve().parents[1]
+WIN = os.name == "nt"
+OUT = ROOT / "build" / ("windows" if WIN else "linux")
+EXT = ".dll" if WIN else ".so"
+PREFIX = "" if WIN else "lib"
+CXX = ["g++", "-O3", "-std=c++17", "-shared", "-fvisibility=hidden"]
+CXX += ["-static", "-static-libgcc", "-static-libstdc++"] if WIN else ["-fPIC"]
+
+
+def run(*args, **kw):
+    subprocess.run(args, cwd=ROOT, check=True, **kw)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--java", action="store_true")
+    parser.add_argument("--dotnet", action="store_true")
+    args = parser.parse_args()
+    OUT.mkdir(parents=True, exist_ok=True)
+    target = OUT / "cargo"
+    run(*CXX, "abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))
+    run("cargo", "build", "--release", "--offline", "--locked", "--manifest-path",
+        "abi/rust/Cargo.toml", "--target-dir", target)
+    rust = PREFIX+"razryad_rust"+EXT
+    shutil.copyfile(target/"release"/rust, OUT/rust)
+    if args.java:
+        jdk = Path(os.environ["JAVA_HOME"]) if "JAVA_HOME" in os.environ else Path(
+            shutil.which("javac")).resolve().parents[1]
+        classes = OUT/"classes"
+        classes.mkdir(exist_ok=True)
+        run(jdk/"bin/javac", "-d", classes, "bindings/java/Razryad.java", "bindings/java/Test.java")
+        run(jdk/"bin/jar", "cf", OUT/"razryad.jar", "-C", classes, "org")
+    if args.dotnet:
+        run("dotnet", "build", "bindings/csharp/test", "-c", "Release", "-p:NuGetAudit=false")
+        run("dotnet", "pack", "bindings/csharp", "--no-build", "-c", "Release", "-o", OUT)
+    for backend in ("cpp", "rust"):
+        name = "razryad_" + backend
+        lib = OUT/(PREFIX+name+EXT)
+        env = dict(os.environ, RAZRYAD_LIBRARY=str(lib), PYTHONPATH=str(ROOT/"bindings/python"))
+        link = [lib] if WIN else ["-L", OUT, "-l"+name, "-Wl,-rpath,$ORIGIN"]
+        smoke = OUT/("smoke_"+backend+(".exe" if WIN else ""))
+        run("gcc", "-std=c11", "abi/smoke.c", *link, "-o", smoke)
+        run(smoke)
+        run(sys.executable, "-B", "tests/abi.py", env=env)
+        if args.java:
+            bridge = OUT/(PREFIX+"jni_"+backend+EXT)
+            run(*CXX, "-I", jdk/"include", "-I", jdk/"include"/("win32" if WIN else "linux"),
+                "bindings/java/bridge.cpp", *link, "-o", bridge)
+            run(jdk/"bin/java", "-Drazryad.bridge="+str(bridge), "-cp",
+                os.pathsep.join(map(str, (OUT/"razryad.jar", classes))), "Test", env=env)
+        if args.dotnet:
+            run("dotnet", "bindings/csharp/test/bin/Release/net9.0/Test.dll", env=env)
+
+
+if __name__ == "__main__":
+    main()
