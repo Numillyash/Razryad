@@ -27,17 +27,24 @@ def main():
     parser.add_argument("--w64", action="store_true", help="native x86-64 profile")
     parser.add_argument("--adx", action="store_true", help="enable runtime BMI2/ADX dispatch in W64 C++")
     parser.add_argument("--lehmer", action="store_true", help="enable W64 batched GCD in both providers")
+    parser.add_argument("--submul", action="store_true", help="experimental W64 C++ long division (requires --adx)")
     args = parser.parse_args()
+    if args.submul and not args.adx:
+        parser.error("--submul requires --w64 --adx")
     if (args.adx or args.lehmer) and not args.w64:
         parser.error("--adx and --lehmer require --w64")
     source = ROOT
     if args.w64:
         OUT = OUT / ("w64" + ("-adx" if args.adx else "") + ("-lehmer" if args.lehmer else ""))
+        if args.submul:
+            OUT = OUT.with_name(OUT.name + "-submul")
         source = OUT / "source"
         generator = "accelerated.py" if args.adx else "profile_w64.py"
         run(sys.executable, "-B", ROOT / "bench/native64" / generator, source)
         if args.lehmer:
             run(sys.executable, "-B", ROOT / "bench/native64/enable_gcd.py", source)
+        if args.submul:
+            run(sys.executable, "-B", ROOT / "bench/native64/enable_division.py", source)
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / "cargo"
     run(*CXX, source/"abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))
