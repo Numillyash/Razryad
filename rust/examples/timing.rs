@@ -5,7 +5,7 @@
 //! black_box. No IO or formatting happens inside the timed loop. Output per
 //! group: total elapsed integer ns, then one result line per pair (divrem
 //! and sqrtrem emit two fields), computed outside the timer.
-//! Ops: add sub mul divrem gcd lcm pow (b preparsed as u32)
+//! Ops: add sub mul square divrem gcd lcm pow (b preparsed as u32)
 //!      sqrtrem (nonnegative a) factorial (a preparsed as u32).
 //! Run with: cargo run --release --example timing
 use razryad::BigInt;
@@ -18,6 +18,7 @@ enum Op {
     Add,
     Sub,
     Mul,
+    Square,
     DivRem,
     Gcd,
     Lcm,
@@ -46,6 +47,7 @@ fn parse_op(token: &str) -> Op {
     match token {
         "add" => Op::Add,
         "sub" => Op::Sub,
+        "square" => Op::Square,
         "mul" => Op::Mul,
         "divrem" => Op::DivRem,
         "gcd" => Op::Gcd,
@@ -78,6 +80,9 @@ fn run_pass(op: Op, pairs: &[Pair]) {
             }
             Op::Sub => {
                 black_box(p.a.sub(&p.b));
+            }
+            Op::Square => {
+                black_box(p.a.square());
             }
             Op::Mul => {
                 black_box(p.a.mul(&p.b));
@@ -113,6 +118,7 @@ fn result_line(op: Op, p: &Pair) -> String {
     match op {
         Op::Add => p.a.add(&p.b).to_dec(),
         Op::Sub => p.a.sub(&p.b).to_dec(),
+        Op::Square => p.a.square().to_dec(),
         Op::Mul => p.a.mul(&p.b).to_dec(),
         Op::DivRem => {
             let (q, r) = p.a.divrem(&p.b).expect("nonzero divisor");

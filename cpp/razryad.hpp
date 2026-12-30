@@ -294,34 +294,57 @@ public:
         return from_words(words::sub(words_, other.words_));
     }
 
-    // Schoolbook multiplication over u32 words with u64 accumulators.
+    // Schoolbook product, one output buffer and a 64-bit carry.
     BigUint mul(const BigUint& other) const
     {
         if (words_.empty() || other.words_.empty()) {
             return BigUint();
         }
-        std::vector<std::uint64_t> acc(
-                words_.size() + other.words_.size(), std::uint64_t(0));
-        for (size_t i = 0; i < words_.size(); ++i) {
+        // Multiplication is commutative: iterate the shorter operand
+        // outside so the outer loop stays short.
+        const std::vector<std::uint32_t>& outer =
+                other.words_.size() < words_.size() ? other.words_ : words_;
+        const std::vector<std::uint32_t>& inner =
+                other.words_.size() < words_.size() ? words_ : other.words_;
+        std::vector<std::uint32_t> out(outer.size() + inner.size(), 0);
+        for (size_t i = 0; i < outer.size(); ++i) {
+            const std::uint64_t x = outer[i];
             std::uint64_t carry = 0;
-            for (size_t j = 0; j < other.words_.size(); ++j) {
-                const std::uint64_t cur = acc[i + j]
-                        + std::uint64_t(words_[i]) * other.words_[j]
-                        + carry;
-                acc[i + j] = static_cast<std::uint32_t>(cur);
+            for (size_t j = 0; j < inner.size(); ++j) {
+                const std::uint64_t cur = std::uint64_t(out[i + j])
+                        + x * std::uint64_t(inner[j]) + carry;
+                out[i + j] = static_cast<std::uint32_t>(cur);
                 carry = cur >> 32;
             }
-            size_t j = other.words_.size();
-            while (carry != 0) {
-                const std::uint64_t cur = acc[i + j] + carry;
-                acc[i + j] = static_cast<std::uint32_t>(cur);
-                carry = cur >> 32;
-                ++j;
-            }
+            // The previous row ends one word earlier.
+            out[i + inner.size()] = static_cast<std::uint32_t>(carry);
         }
-        std::vector<std::uint32_t> out(acc.size());
-        for (size_t i = 0; i < acc.size(); ++i) {
-            out[i] = static_cast<std::uint32_t>(acc[i]);
+        return from_words(std::move(out));
+    }
+
+    // Accumulate i < j once, then double and add the diagonal in one pass.
+    BigUint square() const
+    {
+        const size_t n = words_.size();
+        std::vector<std::uint32_t> out(2*n, 0);
+        for (size_t i = 0; i + 1 < n; ++i) {
+            std::uint64_t carry = 0;
+            const std::uint64_t x = words_[i];
+            for (size_t j = i + 1; j < n; ++j) {
+                const auto t = x * words_[j] + out[i+j] + carry;
+                out[i+j] = static_cast<std::uint32_t>(t);
+                carry = t >> 32;
+            }
+            out[i+n] = static_cast<std::uint32_t>(carry);
+        }
+        std::uint64_t carry = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const auto d = std::uint64_t(words_[i]) * words_[i];
+            const auto lo = 2ULL * out[2*i] + std::uint32_t(d) + carry;
+            const auto hi = 2ULL * out[2*i+1] + (d >> 32) + (lo >> 32);
+            out[2*i] = static_cast<std::uint32_t>(lo);
+            out[2*i+1] = static_cast<std::uint32_t>(hi);
+            carry = hi >> 32;
         }
         return from_words(std::move(out));
     }
@@ -344,28 +367,49 @@ public:
         if (words_.empty()) {
             return {BigUint(), BigUint()};
         }
-        // Newton iteration from above: x_{k+1} = (x_k + n/x_k) / 2.
-        const size_t bits = words_.size() * 32
-                - words::detail::leading_zeros(words_.back());
-        const size_t shift = (bits + 1) / 2;
-        std::vector<std::uint32_t> start(shift / 32 + 1, 0);
-        start[shift / 32] =
-                static_cast<std::uint32_t>(std::uint64_t(1) << (shift % 32));
+        // n = top * 2^(2k) + low. (isqrt(top)+1) * 2^k is an upper
+        // bound even if top is a perfect square and low is nonzero.
+        const size_t len = words_.size();
+        const size_t k = len > 2 ? (len - 2) * 16 : 0;
+        const std::uint64_t top = len == 1 ? words_[0] :
+            (std::uint64_t(words_.back()) << 32) | words_[len-2];
+        const unsigned bits = (len == 1 ? 32 : 64) - words::detail::leading_zeros(words_.back());
+        std::uint64_t root = std::uint64_t(1) << ((bits + 1) / 2);
+        for (;;) {
+            const auto next = (root + top / root) / 2;
+            if (next >= root) break;
+            root = next;
+        }
+        if (len <= 2) {
+            const auto rem = top - root * root;
+            return {from_words({std::uint32_t(root)}),
+                    from_words({std::uint32_t(rem), std::uint32_t(rem >> 32)})};
+        }
+        const auto seed = (root + 1) << (k % 32);
+        std::vector<std::uint32_t> start(k / 32, 0);
+        start.push_back(std::uint32_t(seed));
+        if (seed >> 32) start.push_back(std::uint32_t(seed >> 32));
         BigUint x = from_words(std::move(start));
         while (true) {
             BigUint next = x.add(BigUint::divrem(*this, x).first);
-            std::vector<std::uint32_t> q2, r2;
-            words::divmod_words(next.words_,
-                    std::vector<std::uint32_t>{2}, q2, r2);
-            BigUint candidate = from_words(std::move(q2));
-            if (candidate.compare(x) >= 0) {
+            // Halve the sum by an in-place right shift: no division and
+            // no floating point.
+            std::vector<std::uint32_t>& w = next.words_;
+            for (size_t i = 0; i < w.size(); ++i) {
+                const std::uint64_t hi =
+                        i + 1 < w.size() ? std::uint64_t(w[i + 1]) : 0;
+                w[i] = static_cast<std::uint32_t>(
+                        (w[i] >> 1) | ((hi & 1) << 31));
+            }
+            words::trim(w);
+            if (next.compare(x) >= 0) {
                 break;
             }
-            x = std::move(candidate);
+            x = std::move(next);
         }
         // r = n - s*s (n >= s*s holds at the fixed point).
-        const BigUint r = sub(x.mul(x));
-        return {x, r};
+        BigUint r = sub(x.square());
+        return {std::move(x), std::move(r)};
     }
 
     static BigUint factorial(unsigned n)
@@ -508,6 +552,12 @@ public:
         return out;
     }
 
+    // Square of the value; the result is always nonnegative (sign +1).
+    BigInt square() const
+    {
+        return from_biguint(mag_.square());
+    }
+
     // Euclidean division with a nonnegative remainder: a == q*b + r with
     // 0 <= r < |b|. Divisor must be nonzero.
     std::pair<BigInt, BigUint> divrem(const BigInt& other) const
@@ -557,7 +607,7 @@ public:
             }
             exp >>= 1;
             if (exp != 0) {
-                base = base.mul(base);
+                base = base.square();
             }
         }
         BigInt out = from_biguint(std::move(result));

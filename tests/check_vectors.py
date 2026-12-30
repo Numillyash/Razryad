@@ -10,7 +10,9 @@ def reference(op, a, b=None):
         return {"error": "domain"}
     if op in ("factorial", "sqrtrem") and a < 0:
         return {"error": "domain"}
-    if op == "divrem":
+    if op == "square":
+        values = [a*a]
+    elif op == "divrem":
         if not b:
             return {"error": "division_by_zero"}
         r = a % abs(b)

@@ -164,11 +164,12 @@ fn main() {
                     }
                 }
             }
-            "neg" => {
+            "neg" | "square" => {
                 if tokens.len() != 2 {
                     "invalid".into()
                 } else {
                     match tokens[1].parse::<BigInt>() {
+                        Ok(a) if op == "square" => a.square().to_dec(),
                         Ok(a) => a.neg().to_dec(),
                         Err(_) => "invalid".into(),
                     }

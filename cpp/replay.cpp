@@ -146,11 +146,11 @@ int main()
             if (!a || !b) { emit_invalid(); continue; }
             emit(op == "gcd" ? a->gcd(*b).to_string()
                              : a->lcm(*b).to_string());
-        } else if (op == "neg") {
+        } else if (op == "neg" || op == "square") {
             if (t.size() != 2) { emit_invalid(); continue; }
             const auto a = BigInt::parse(t[1]);
             if (!a) { emit_invalid(); continue; }
-            emit(a->neg().to_string());
+            emit((op == "neg" ? a->neg() : a->square()).to_string());
         } else if (op == "parse") {
             if (t.size() != 2) { emit_invalid(); continue; }
             const auto a = BigInt::parse(t[1]);

@@ -26,13 +26,13 @@ def build(root, out):
         subprocess.run(["g++", "-std=c++17", "-O3", "-DNDEBUG", *flags, "-I", root/"cpp",
                         root/cpp if name == "timer" else cpp, "-o", out/("cpp"+name+SUFFIX)],
                        check=True)
-        subprocess.run([*rust, "--extern", f"razryad={lib}", rs, "-o", out/("rust"+name+SUFFIX)],
+        subprocess.run([*rust, "--extern", f"razryad={lib}", root/rs if name == "timer" else rs, "-o", out/("rust"+name+SUFFIX)],
                        check=True)
 
 
 def run(tmp):
     old = tmp / "base"
-    for path in ("cpp/razryad.hpp", "rust/src/lib.rs", "rust/src/words.rs", "bench/native.cpp"):
+    for path in ("cpp/razryad.hpp", "rust/src/lib.rs", "rust/src/words.rs", "rust/examples/timing.rs", "bench/native.cpp"):
         dest = old / path
         dest.parent.mkdir(parents=True, exist_ok=True)
         dest.write_bytes(subprocess.check_output(["git", "show", f"{BASE}:{path}"]))

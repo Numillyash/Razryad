@@ -125,28 +125,56 @@ impl BigUint {
         })
     }
 
-    /// Schoolbook multiplication over u32 words with u64 accumulators.
+    /// Schoolbook product, one output buffer and a 64-bit carry.
     pub fn mul(&self, other: &Self) -> Self {
         if self.words.is_empty() || other.words.is_empty() {
             return Self::zero();
         }
-        let mut acc = vec![0u64; self.words.len() + other.words.len()];
-        for (i, &x) in self.words.iter().enumerate() {
+        // Multiplication is commutative: iterate the shorter operand
+        // outside so the outer loop stays short.
+        let (outer, inner) = if other.words.len() < self.words.len() {
+            (&other.words, &self.words)
+        } else {
+            (&self.words, &other.words)
+        };
+        let mut out = vec![0u32; outer.len() + inner.len()];
+        for (i, &x) in outer.iter().enumerate() {
             let mut carry = 0u64;
-            for (j, &y) in other.words.iter().enumerate() {
-                let cur = acc[i + j] + u64::from(x) * u64::from(y) + carry;
-                acc[i + j] = cur & 0xFFFF_FFFF;
+            for (slot, &y) in out[i..i + inner.len()].iter_mut().zip(inner) {
+                let cur = u64::from(*slot) + u64::from(x) * u64::from(y) + carry;
+                *slot = cur as u32;
                 carry = cur >> 32;
             }
-            let mut j = other.words.len();
-            while carry != 0 {
-                let cur = acc[i + j] + carry;
-                acc[i + j] = cur & 0xFFFF_FFFF;
-                carry = cur >> 32;
-                j += 1;
-            }
+            // The previous row ends one word earlier.
+            out[i + inner.len()] = carry as u32;
         }
-        Self::from_words(acc.into_iter().map(|v| v as u32).collect())
+        Self::from_words(out)
+    }
+
+    /// Accumulate i < j once, then double and add the diagonal in one pass.
+    pub fn square(&self) -> Self {
+        let n = self.words.len();
+        let mut out = vec![0u32; 2 * n];
+        for i in 0..n.saturating_sub(1) {
+            let mut carry = 0u64;
+            let x = u64::from(self.words[i]);
+            for (slot, &y) in out[2 * i + 1..i + n].iter_mut().zip(&self.words[i + 1..]) {
+                let t = x * u64::from(y) + u64::from(*slot) + carry;
+                *slot = t as u32;
+                carry = t >> 32;
+            }
+            out[i + n] = carry as u32;
+        }
+        let mut carry = 0u64;
+        for (pair, &x) in out.chunks_exact_mut(2).zip(&self.words) {
+            let d = u64::from(x) * u64::from(x);
+            let lo = 2 * u64::from(pair[0]) + (d & 0xffff_ffff) + carry;
+            let hi = 2 * u64::from(pair[1]) + (d >> 32) + (lo >> 32);
+            pair[0] = lo as u32;
+            pair[1] = hi as u32;
+            carry = hi >> 32;
+        }
+        Self::from_words(out)
     }
 
     /// Divisor must be nonzero. None signals division by zero.
@@ -163,26 +191,58 @@ impl BigUint {
         if self.words.is_empty() {
             return (Self::zero(), Self::zero());
         }
-        let bits =
-            self.words.len() * 32 - self.words[self.words.len() - 1].leading_zeros() as usize;
-        let shift = (bits + 1) / 2;
-        let mut start = vec![0u32; shift / 32 + 1];
-        start[shift / 32] = 1u32 << (shift % 32);
+        // n = top * 2^(2k) + low. Round the prefix root up strictly.
+        let len = self.words.len();
+        let k = len.saturating_sub(2) * 16;
+        let top = if len == 1 {
+            u64::from(self.words[0])
+        } else {
+            (u64::from(self.words[len - 1]) << 32) | u64::from(self.words[len - 2])
+        };
+        let mut root = 1u64 << ((65 - top.leading_zeros()) / 2);
+        loop {
+            let next = (root + top / root) / 2;
+            if next >= root {
+                break;
+            }
+            root = next;
+        }
+        if len <= 2 {
+            let rem = top - root * root;
+            return (
+                Self::from_words(vec![root as u32]),
+                Self::from_words(vec![rem as u32, (rem >> 32) as u32]),
+            );
+        }
+        let seed = (root + 1) << (k % 32);
+        let mut start = vec![0u32; k / 32];
+        start.push(seed as u32);
+        if seed >> 32 != 0 {
+            start.push((seed >> 32) as u32);
+        }
         let mut x = Self::from_words(start);
-        let two = Self::from_words(vec![2]);
         loop {
             // Newton iteration from above: x_{k+1} = (x_k + n/x_k) / 2.
             let (q, _) = self.divrem(&x).expect("x is positive");
-            let next = x.add(&q);
-            let (q2, _) = next.divrem(&two).expect("two is positive");
-            let candidate = q2;
-            if candidate.cmp_words(&x) != Ordering::Less {
+            let mut next = x.add(&q);
+            // Halve the sum by an in-place right shift: no division and
+            // no floating point.
+            for i in 0..next.words.len() {
+                let hi = if i + 1 < next.words.len() {
+                    next.words[i + 1]
+                } else {
+                    0
+                };
+                next.words[i] = (next.words[i] >> 1) | ((hi & 1) << 31);
+            }
+            words::trim(&mut next.words);
+            if next.cmp_words(&x) != Ordering::Less {
                 break;
             }
-            x = candidate;
+            x = next;
         }
         // r = n - s*s (n >= s*s holds at the fixed point).
-        let r = self.sub(&x.mul(&x)).expect("n >= s*s");
+        let r = self.sub(&x.square()).expect("n >= s*s");
         (x, r)
     }
 
@@ -363,6 +423,11 @@ impl BigInt {
         Self { sign, mag }
     }
 
+    /// Square of the value; the result is always nonnegative (sign +1).
+    pub fn square(&self) -> Self {
+        Self::from_magnitude(self.mag.square())
+    }
+
     /// Euclidean division with a nonnegative remainder: a == q*b + r with
     /// 0 <= r < |b|. None signals a zero divisor.
     pub fn divrem(&self, other: &Self) -> Option<(Self, BigUint)> {
@@ -416,7 +481,7 @@ impl BigInt {
             }
             exp >>= 1;
             if exp != 0 {
-                base = base.mul(&base);
+                base = base.square();
             }
         }
         Self {

@@ -5,7 +5,7 @@
 // through a compiler barrier. No IO or formatting happens inside the timed
 // loop. Output per group: total elapsed integer ns, then one result line per
 // pair (divrem and sqrtrem emit two fields), computed outside the timer.
-// Ops: add sub mul divrem gcd lcm pow (b preparsed as u32)
+// Ops: add sub mul square divrem gcd lcm pow (b preparsed as u32)
 //      sqrtrem (nonnegative a) factorial (a preparsed as u32).
 // Build: g++ -O3 -std=c++17 bench/native.cpp -o bench/native
 #include "../cpp/razryad.hpp"
@@ -23,7 +23,7 @@ namespace {
 using razryad::BigInt;
 
 enum class Op {
-    Add, Sub, Mul, DivRem, Gcd, Lcm, Pow, SqrtRem, Factorial
+    Add, Sub, Mul, Square, DivRem, Gcd, Lcm, Pow, SqrtRem, Factorial
 };
 
 struct Pair {
@@ -64,6 +64,7 @@ Op parse_op(const std::string& token)
 {
     if (token == "add") return Op::Add;
     if (token == "sub") return Op::Sub;
+    if (token == "square") return Op::Square;
     if (token == "mul") return Op::Mul;
     if (token == "divrem") return Op::DivRem;
     if (token == "gcd") return Op::Gcd;
@@ -108,6 +109,11 @@ void run_pass(Op op, const std::vector<Pair>& pairs)
         }
         case Op::Sub: {
             const BigInt r = p.a.sub(p.b);
+            keep_alive(&r);
+            break;
+        }
+        case Op::Square: {
+            const BigInt r = p.a.square();
             keep_alive(&r);
             break;
         }
@@ -158,6 +164,7 @@ std::string result_line(Op op, const Pair& p)
     switch (op) {
     case Op::Add: return p.a.add(p.b).to_string();
     case Op::Sub: return p.a.sub(p.b).to_string();
+    case Op::Square: return p.a.square().to_string();
     case Op::Mul: return p.a.mul(p.b).to_string();
     case Op::DivRem: {
         const auto [q, r] = p.a.divrem(p.b);
