@@ -1,0 +1,572 @@
+// razryad.hpp - Razryad Core v1: standalone BigUint/BigInt, sign-magnitude.
+// C++17, standard library only. The word layer is a direct translation of
+// words.rs (base 2^32, least-significant word first). No RSA, no FFT.
+#pragma once
+
+#include <algorithm>
+#include <cstdint>
+#include <optional>
+#include <stdexcept>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace razryad {
+
+// ---------------------------------------------------------------------------
+// Word layer: translation of words.rs. Vectors are base-2^32 magnitudes,
+// least-significant word first; canonical form has no leading zero word and
+// the empty vector denotes zero.
+// ---------------------------------------------------------------------------
+namespace words {
+
+inline void trim(std::vector<std::uint32_t>& v)
+{
+    while (!v.empty() && v.back() == 0) {
+        v.pop_back();
+    }
+}
+
+inline int cmp(const std::vector<std::uint32_t>& a,
+        const std::vector<std::uint32_t>& b)
+{
+    if (a.size() != b.size()) {
+        return a.size() < b.size() ? -1 : 1;
+    }
+    for (size_t i = a.size(); i-- > 0;) {
+        if (a[i] != b[i]) {
+            return a[i] < b[i] ? -1 : 1;
+        }
+    }
+    return 0;
+}
+
+inline std::vector<std::uint32_t> add(
+        const std::vector<std::uint32_t>& a,
+        const std::vector<std::uint32_t>& b)
+{
+    const size_t n = std::max(a.size(), b.size());
+    std::vector<std::uint32_t> out;
+    out.reserve(n + 1);
+    std::uint64_t carry = 0;
+    for (size_t i = 0; i < n; ++i) {
+        carry += (i < a.size() ? std::uint64_t(a[i]) : std::uint64_t(0))
+               + (i < b.size() ? std::uint64_t(b[i]) : std::uint64_t(0));
+        out.push_back(static_cast<std::uint32_t>(carry));
+        carry >>= 32;
+    }
+    if (carry != 0) {
+        out.push_back(static_cast<std::uint32_t>(carry));
+    }
+    return out;
+}
+
+// Requires a >= b.
+inline std::vector<std::uint32_t> sub(
+        const std::vector<std::uint32_t>& a,
+        const std::vector<std::uint32_t>& b)
+{
+    std::vector<std::uint32_t> out;
+    out.reserve(a.size());
+    std::uint64_t borrow = 0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        const std::uint64_t y = (i < b.size() ? std::uint64_t(b[i])
+                                              : std::uint64_t(0))
+                + borrow;
+        out.push_back(static_cast<std::uint32_t>(
+                std::uint64_t(a[i]) - y));
+        borrow = std::uint64_t(a[i]) < y ? std::uint64_t(1)
+                                         : std::uint64_t(0);
+    }
+    trim(out);
+    return out;
+}
+
+namespace detail {
+
+inline unsigned leading_zeros(std::uint32_t x)
+{
+    unsigned n = 0;
+    while (x != 0 && (x & 0x80000000u) == 0) {
+        x <<= 1;
+        ++n;
+    }
+    return n;
+}
+
+inline std::vector<std::uint32_t> shifted(
+        const std::vector<std::uint32_t>& a, unsigned s)
+{
+    std::vector<std::uint32_t> v;
+    v.reserve(a.size() + 1);
+    std::uint64_t carry = 0;
+    for (std::uint32_t x : a) {
+        const std::uint64_t z = (std::uint64_t(x) << s) | carry;
+        v.push_back(static_cast<std::uint32_t>(z));
+        carry = z >> 32;
+    }
+    v.push_back(static_cast<std::uint32_t>(carry));
+    return v;
+}
+
+} // namespace detail
+
+// Divisor b must be nonzero with a nonzero top word. Single-word long
+// division or normalized Knuth D. Fills q and r with r < b; when a < b the
+// result is q = 0, r = a.
+inline void divmod_words(const std::vector<std::uint32_t>& a,
+        const std::vector<std::uint32_t>& b,
+        std::vector<std::uint32_t>& q,
+        std::vector<std::uint32_t>& r)
+{
+    if (cmp(a, b) < 0) {
+        q.clear();
+        r = a;
+        return;
+    }
+    const size_t n = b.size();
+    const size_t digits = a.size() - n + 1;
+    q.assign(digits, std::uint32_t(0));
+    if (n == 1) {
+        const std::uint64_t d = b[0];
+        std::uint64_t rem = 0;
+        for (size_t i = a.size(); i-- > 0;) {
+            const std::uint64_t z = (rem << 32) | a[i];
+            q[i] = static_cast<std::uint32_t>(z / d);
+            rem = z % d;
+        }
+        trim(q);
+        r.assign(1, static_cast<std::uint32_t>(rem));
+        trim(r);
+        return;
+    }
+    constexpr std::uint64_t B = std::uint64_t(1) << 32;
+    const unsigned s = detail::leading_zeros(b[n - 1]);
+    std::vector<std::uint32_t> u = detail::shifted(a, s);
+    const std::vector<std::uint32_t> v = detail::shifted(b, s);
+    const std::uint64_t top = v[n - 1];
+    for (size_t j = digits; j-- > 0;) {
+        const std::uint64_t z =
+                (std::uint64_t(u[j + n]) << 32) | std::uint64_t(u[j + n - 1]);
+        std::uint64_t digit = std::min(z / top, B - 1);
+        std::uint64_t rem = z - digit * top;
+        // Test the next divisor word only while the RHS fits in u64.
+        while (rem < B
+                && digit * std::uint64_t(v[n - 2])
+                        > (rem << 32) + std::uint64_t(u[j + n - 2])) {
+            --digit;
+            rem += top;
+        }
+        std::uint64_t borrow = 0;
+        for (size_t i = 0; i < n; ++i) {
+            const std::uint64_t product =
+                    digit * std::uint64_t(v[i]) + borrow;
+            const std::uint32_t prod32 = static_cast<std::uint32_t>(product);
+            const bool under = std::uint64_t(u[j + i]) < std::uint64_t(prod32);
+            u[j + i] = static_cast<std::uint32_t>(
+                    std::uint64_t(u[j + i]) - std::uint64_t(prod32));
+            borrow = (product >> 32) + (under ? std::uint64_t(1)
+                                              : std::uint64_t(0));
+        }
+        const bool under = std::uint64_t(u[j + n]) < borrow;
+        u[j + n] = static_cast<std::uint32_t>(
+                std::uint64_t(u[j + n]) - borrow);
+        if (under) {
+            // The estimate can still be one too large. Restore one divisor.
+            --digit;
+            std::uint64_t carry = 0;
+            for (size_t i = 0; i < n; ++i) {
+                carry += std::uint64_t(u[j + i]) + std::uint64_t(v[i]);
+                u[j + i] = static_cast<std::uint32_t>(carry);
+                carry >>= 32;
+            }
+            u[j + n] = static_cast<std::uint32_t>(
+                    std::uint64_t(u[j + n]) + carry);
+        }
+        q[j] = static_cast<std::uint32_t>(digit);
+    }
+    for (size_t i = 0; i < n; ++i) {
+        const std::uint64_t pair =
+                (std::uint64_t(u[i + 1]) << 32) | std::uint64_t(u[i]);
+        u[i] = static_cast<std::uint32_t>(pair >> s);
+    }
+    u.resize(n);
+    trim(q);
+    trim(u);
+    r = std::move(u);
+}
+
+} // namespace words
+
+// ---------------------------------------------------------------------------
+// BigUint: unsigned magnitude. Canonical sign-magnitude storage: a private
+// word vector with no leading zero words; the empty vector denotes zero.
+// ---------------------------------------------------------------------------
+class BigUint {
+public:
+    BigUint() = default;
+
+    static BigUint from_words(std::vector<std::uint32_t> w)
+    {
+        words::trim(w);
+        BigUint out;
+        out.words_ = std::move(w);
+        return out;
+    }
+
+    // Digits only (no sign, no spaces); leading zeros normalize away.
+    // Garbage yields an empty optional.
+    static std::optional<BigUint> parse(const std::string& s)
+    {
+        if (s.empty()) {
+            return std::nullopt;
+        }
+        for (char c : s) {
+            if (c < '0' || c > '9') {
+                return std::nullopt;
+            }
+        }
+        const BigUint base = from_words(
+                std::vector<std::uint32_t>{1000000000u});
+        BigUint out;
+        const size_t n = s.size();
+        // Right-aligned chunks of nine digits; the first chunk is short
+        // unless n is a multiple of nine.
+        const size_t first = (n % 9 == 0) ? 9 : n % 9;
+        for (size_t i = 0, take = first; i < n; i += take, take = 9) {
+            std::uint64_t chunk = 0;
+            for (size_t k = 0; k < take; ++k) {
+                chunk = chunk * 10 + std::uint64_t(s[i + k] - '0');
+            }
+            out = out.mul(base).add(from_words(
+                    std::vector<std::uint32_t>{
+                            static_cast<std::uint32_t>(chunk)}));
+        }
+        return out;
+    }
+
+    std::string to_string() const
+    {
+        if (words_.empty()) {
+            return "0";
+        }
+        const BigUint base = from_words(
+                std::vector<std::uint32_t>{1000000000u});
+        BigUint rest(*this);
+        std::string out;
+        while (!rest.words_.empty()) {
+            std::vector<std::uint32_t> q, r;
+            words::divmod_words(rest.words_, base.words_, q, r);
+            // r < 10^9 fits in a single word here.
+            std::string part = std::to_string(
+                    r.empty() ? std::uint32_t(0) : r[0]);
+            if (!q.empty()) {
+                // Not the most significant chunk: pad to nine digits.
+                while (part.size() < 9) {
+                    part.insert(part.begin(), '0');
+                }
+            }
+            out = part + out;
+            rest = from_words(std::move(q));
+        }
+        return out;
+    }
+
+    int compare(const BigUint& other) const
+    {
+        return words::cmp(words_, other.words_);
+    }
+
+    bool is_zero() const { return words_.empty(); }
+
+    BigUint add(const BigUint& other) const
+    {
+        return from_words(words::add(words_, other.words_));
+    }
+
+    // Requires compare(other) >= 0.
+    BigUint sub(const BigUint& other) const
+    {
+        if (compare(other) < 0) {
+            throw std::domain_error("BigUint subtraction underflow");
+        }
+        return from_words(words::sub(words_, other.words_));
+    }
+
+    // Schoolbook multiplication over u32 words with u64 accumulators.
+    BigUint mul(const BigUint& other) const
+    {
+        if (words_.empty() || other.words_.empty()) {
+            return BigUint();
+        }
+        std::vector<std::uint64_t> acc(
+                words_.size() + other.words_.size(), std::uint64_t(0));
+        for (size_t i = 0; i < words_.size(); ++i) {
+            std::uint64_t carry = 0;
+            for (size_t j = 0; j < other.words_.size(); ++j) {
+                const std::uint64_t cur = acc[i + j]
+                        + std::uint64_t(words_[i]) * other.words_[j]
+                        + carry;
+                acc[i + j] = static_cast<std::uint32_t>(cur);
+                carry = cur >> 32;
+            }
+            size_t j = other.words_.size();
+            while (carry != 0) {
+                const std::uint64_t cur = acc[i + j] + carry;
+                acc[i + j] = static_cast<std::uint32_t>(cur);
+                carry = cur >> 32;
+                ++j;
+            }
+        }
+        std::vector<std::uint32_t> out(acc.size());
+        for (size_t i = 0; i < acc.size(); ++i) {
+            out[i] = static_cast<std::uint32_t>(acc[i]);
+        }
+        return from_words(std::move(out));
+    }
+
+    // Divisor must be nonzero.
+    static std::pair<BigUint, BigUint> divrem(const BigUint& a,
+            const BigUint& b)
+    {
+        if (b.words_.empty()) {
+            throw std::domain_error("BigUint division by zero");
+        }
+        std::vector<std::uint32_t> q, r;
+        words::divmod_words(a.words_, b.words_, q, r);
+        return {from_words(std::move(q)), from_words(std::move(r))};
+    }
+
+    // Integer square root with remainder: n == s*s + r, 0 <= r <= 2*s.
+    std::pair<BigUint, BigUint> sqrtrem() const
+    {
+        if (words_.empty()) {
+            return {BigUint(), BigUint()};
+        }
+        // Newton iteration from above: x_{k+1} = (x_k + n/x_k) / 2.
+        const size_t bits = words_.size() * 32
+                - words::detail::leading_zeros(words_.back());
+        const size_t shift = (bits + 1) / 2;
+        std::vector<std::uint32_t> start(shift / 32 + 1, 0);
+        start[shift / 32] =
+                static_cast<std::uint32_t>(std::uint64_t(1) << (shift % 32));
+        BigUint x = from_words(std::move(start));
+        while (true) {
+            BigUint next = x.add(BigUint::divrem(*this, x).first);
+            std::vector<std::uint32_t> q2, r2;
+            words::divmod_words(next.words_,
+                    std::vector<std::uint32_t>{2}, q2, r2);
+            BigUint candidate = from_words(std::move(q2));
+            if (candidate.compare(x) >= 0) {
+                break;
+            }
+            x = std::move(candidate);
+        }
+        // r = n - s*s (n >= s*s holds at the fixed point).
+        const BigUint r = sub(x.mul(x));
+        return {x, r};
+    }
+
+    static BigUint factorial(unsigned n)
+    {
+        if (n > 10000) throw std::domain_error("factorial limit");
+        BigUint acc = from_words(std::vector<std::uint32_t>{1});
+        for (unsigned k = 2; k <= n; ++k) {
+            acc = acc.mul(from_words(
+                    std::vector<std::uint32_t>{k}));
+        }
+        return acc;
+    }
+
+    const std::vector<std::uint32_t>& words() const { return words_; }
+
+private:
+    std::vector<std::uint32_t> words_;
+};
+
+inline bool operator==(const BigUint& a, const BigUint& b)
+{ return a.compare(b) == 0; }
+inline bool operator!=(const BigUint& a, const BigUint& b)
+{ return a.compare(b) != 0; }
+inline bool operator<(const BigUint& a, const BigUint& b)
+{ return a.compare(b) < 0; }
+inline bool operator<=(const BigUint& a, const BigUint& b)
+{ return a.compare(b) <= 0; }
+inline bool operator>(const BigUint& a, const BigUint& b)
+{ return a.compare(b) > 0; }
+inline bool operator>=(const BigUint& a, const BigUint& b)
+{ return a.compare(b) >= 0; }
+
+// ---------------------------------------------------------------------------
+// BigInt: sign-magnitude. sign_ is +1 or -1; zero is stored as positive
+// sign with an empty magnitude. Decimal format accepts an optional leading
+// '-' and normalizes "-0" to zero; spaces, '+', empty digit runs and
+// non-digits are rejected.
+// ---------------------------------------------------------------------------
+class BigInt {
+public:
+    BigInt() = default;
+    BigInt(const BigInt&) = default;
+    BigInt& operator=(const BigInt&) = default;
+    // Keep a moved-from negative value usable as canonical zero.
+    BigInt(BigInt&& other) noexcept
+        : sign_(std::exchange(other.sign_, 1)), mag_(std::move(other.mag_)) {}
+    BigInt& operator=(BigInt&& other) noexcept
+    {
+        if (this != &other) {
+            mag_ = std::move(other.mag_);
+            sign_ = std::exchange(other.sign_, 1);
+        }
+        return *this;
+    }
+
+    static std::optional<BigInt> parse(const std::string& s)
+    {
+        if (s.empty()) {
+            return std::nullopt;
+        }
+        const bool negative = s[0] == '-';
+        const std::string digits = negative ? s.substr(1) : s;
+        std::optional<BigUint> mag = BigUint::parse(digits);
+        if (!mag) {
+            return std::nullopt;
+        }
+        if (mag->is_zero()) {
+            return BigInt(); // normalize "-0" to positive zero
+        }
+        BigInt out;
+        out.mag_ = std::move(*mag);
+        out.sign_ = negative ? -1 : 1;
+        return out;
+    }
+
+    std::string to_string() const
+    {
+        const std::string mag = mag_.to_string();
+        return (sign_ < 0 && !mag_.is_zero()) ? "-" + mag : mag;
+    }
+
+    int sign() const { return sign_; }
+    const BigUint& magnitude() const { return mag_; }
+    bool is_zero() const { return mag_.is_zero(); }
+
+    int compare(const BigInt& other) const
+    {
+        if (sign_ != other.sign_) {
+            if (is_zero()) {
+                return 1; // positive zero vs a negative value
+            }
+            return sign_ < other.sign_ ? -1 : 1;
+        }
+        const int mag = mag_.compare(other.mag_);
+        return sign_ < 0 ? -mag : mag;
+    }
+
+    BigInt add(const BigInt& other) const
+    {
+        if (sign_ == other.sign_) {
+            BigInt out;
+            out.mag_ = mag_.add(other.mag_);
+            out.sign_ = out.mag_.is_zero() ? 1 : sign_;
+            return out;
+        }
+        const int c = mag_.compare(other.mag_);
+        if (c == 0) {
+            return BigInt(); // equal magnitudes, opposite signs -> zero
+        }
+        BigInt out;
+        if (c > 0) {
+            out.mag_ = mag_.sub(other.mag_);
+            out.sign_ = sign_;
+        } else {
+            out.mag_ = other.mag_.sub(mag_);
+            out.sign_ = other.sign_;
+        }
+        return out;
+    }
+
+    BigInt sub(const BigInt& other) const
+    {
+        return add(other.neg());
+    }
+
+    BigInt neg() const
+    {
+        BigInt out = *this;
+        if (!out.mag_.is_zero()) {
+            out.sign_ = -out.sign_;
+        }
+        return out;
+    }
+
+    BigInt mul(const BigInt& other) const
+    {
+        BigInt out;
+        out.mag_ = mag_.mul(other.mag_);
+        out.sign_ = out.mag_.is_zero() ? 1 : sign_ * other.sign_;
+        return out;
+    }
+
+    // Euclidean division with a nonnegative remainder: a == q*b + r with
+    // 0 <= r < |b|. Divisor must be nonzero.
+    std::pair<BigInt, BigUint> divrem(const BigInt& other) const
+    {
+        if (other.mag_.is_zero()) {
+            throw std::domain_error("BigInt division by zero");
+        }
+        const auto [q0, r0] = BigUint::divrem(mag_, other.mag_);
+        // A negative dividend with a nonzero remainder shifts both sides:
+        // r = |b| - r0 and |q| = q0 + 1 (verified against integers.json).
+        const bool adjust = sign_ < 0 && !r0.is_zero();
+        BigUint r = adjust ? other.mag_.sub(r0) : r0;
+        const BigUint one =
+                BigUint::from_words(std::vector<std::uint32_t>{1});
+        BigInt q;
+        q.mag_ = adjust ? q0.add(one) : q0;
+        const bool q_negative = (sign_ < 0) != (other.sign_ < 0);
+        q.sign_ = q.mag_.is_zero() ? 1 : (q_negative ? -1 : 1);
+        return {q, r};
+    }
+
+    // Requires a nonnegative value. Returns {s, r} with n == s*s + r.
+    std::pair<BigInt, BigUint> sqrtrem() const
+    {
+        if (sign_ < 0) {
+            throw std::domain_error("sqrtrem of a negative value");
+        }
+        auto [s, r] = mag_.sqrtrem();
+        return {from_biguint(std::move(s)), std::move(r)};
+    }
+
+    static BigInt factorial(unsigned n)
+    {
+        return from_biguint(BigUint::factorial(n));
+    }
+
+    static BigInt from_biguint(BigUint v)
+    {
+        BigInt out;
+        out.mag_ = std::move(v);
+        out.sign_ = 1;
+        return out;
+    }
+
+private:
+    int sign_ = 1;
+    BigUint mag_;
+};
+
+inline bool operator==(const BigInt& a, const BigInt& b)
+{ return a.compare(b) == 0; }
+inline bool operator!=(const BigInt& a, const BigInt& b)
+{ return a.compare(b) != 0; }
+inline bool operator<(const BigInt& a, const BigInt& b)
+{ return a.compare(b) < 0; }
+inline bool operator<=(const BigInt& a, const BigInt& b)
+{ return a.compare(b) <= 0; }
+inline bool operator>(const BigInt& a, const BigInt& b)
+{ return a.compare(b) > 0; }
+inline bool operator>=(const BigInt& a, const BigInt& b)
+{ return a.compare(b) >= 0; }
+
+} // namespace razryad

@@ -4,9 +4,18 @@
 Проект вырос из [курсовой работы Numillyash](https://github.com/Numillyash/Coursework)
 2022 года. RSA — одно из приложений, а не зависимость математического ядра.
 
-**Статус:** проектирование самостоятельной поставки. Здесь пока спецификация
-и контрольные примеры, не установочный пакет. Реализации C++ и Rust пока
-находятся в Coursework. [Происхождение и условия переноса](AUTHORS.md).
+**Статус:** настольный прототип W32. [C++17](cpp/razryad.hpp) и
+[Rust 2021](rust/src/lib.rs) работают независимо, без RSA и сторонних
+арифметических библиотек. Не стабильный API. [Происхождение](AUTHORS.md).
+
+Уже работают BigUint и BigInt, десятичный ввод/вывод, сравнение, смена знака,
+сложение, вычитание, школьное умножение, евклидово деление, целый квадратный
+корень с остатком и факториал (0…10 000). Остальные функции ниже — план.
+
+Пример: в обоих драйверах `divrem -7 -3` даёт `3 2`, поскольку −7 = 3·(−3)+2.
+Для `sqrtrem 8` ответ `2 4`, поскольку 8 = 2²+4. Остаток корня не равен
+остатку деления на корень. Неверный ввод → invalid, нулевой делитель →
+division_by_zero, выход за область функции → domain.
 
 ## Две поставки из одного дерева
 
@@ -21,14 +30,23 @@ C++ и Rust — самостоятельные реализации по общ�
 Python, Java и C# — первые планируемые языки поверх общего нативного интерфейса.
 [Проект архитектуры](docs/architecture.ru.md).
 
-## Проверка спецификации
+## Проверка на Windows (PowerShell из корня)
 
-```sh
+```powershell
 python -B tests/check_vectors.py
+New-Item -ItemType Directory -Force build | Out-Null
+g++ -std=c++17 -O2 tests/interface.cpp -o build/interface.exe
+./build/interface.exe
+g++ -std=c++17 -O2 cpp/replay.cpp -o build/cpp.exe
+cargo test --offline --release --manifest-path rust/Cargo.toml
+cargo build --offline --release --manifest-path rust/Cargo.toml --target-dir build/rust --example replay
+python -B tests/native.py build/cpp.exe build/rust/release/examples/replay.exe
 ```
 
-Команда проверяет [примеры](tests/integers.json) средствами Python 3.10+.
-Она не тестирует ещё не перенесённую библиотеку.
+Первая команда проверяет [примеры](tests/integers.json) средствами Python 3.10+.
+Последняя сверяет оба исполняемых файла с Python на 100 000 парах (seed 126),
+проверяет соседей точных квадратов, факториалы и ошибки. Входы и эталон
+одинаковы для обоих процессов. Для короткого прогона добавьте `--count 1000`.
 
 [Архитектура Core v1](docs/core-v1.ru.md) · [Происхождение модулей](docs/sources.ru.md).
 Проверка моделей хранения: `python -B tests/check_storage.py` (не замер скорости).

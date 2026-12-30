@@ -7,6 +7,7 @@
   {"op":"divrem","args":["7","-3"],"result":["-2","1"]},
   {"op":"divrem","args":["0","0"],"error":"division_by_zero"},
   {"op":"sqrtrem","args":["27"],"result":["5","2"]},
+  {"op":"sqrtrem","args":["8"],"result":["2","4"]},
   {"op":"sqrtrem","args":["18446744073709551616"],"result":["4294967296","0"]},
   {"op":"sqrtrem","args":["-1"],"error":"domain"},
   {"op":"factorial","args":["0"],"result":["1"]},
