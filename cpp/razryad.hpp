@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <cstdint>
 #include <optional>
+#include <numeric>
 #include <stdexcept>
 #include <string>
 #include <utility>
@@ -564,18 +565,37 @@ public:
         return out;
     }
 
-    // Euclidean gcd on magnitudes, dividing first each step; the result
-    // is nonnegative. gcd(0, 0) == 0.
+    // Stein on two owned magnitudes. Only a short native tail uses std::gcd.
     BigInt gcd(const BigInt& other) const
     {
-        BigUint a = mag_;
-        BigUint b = other.mag_;
-        while (!b.is_zero()) {
-            BigUint r = BigUint::divrem(a, b).second;
-            a = std::move(b);
-            b = std::move(r);
+        auto a = mag_.words();
+        auto b = other.mag_.words();
+        if (a.size() < b.size()) a.swap(b);
+        if (b.empty()) return from_biguint(BigUint::from_words(std::move(a)));
+        if (a.size() > b.size() + 2) {
+            std::vector<std::uint32_t> q, r;
+            words::divmod_words(a, b, q, r);
+            if (r.empty()) return from_biguint(BigUint::from_words(std::move(b)));
+            a.swap(r);
         }
-        return from_biguint(std::move(a));
+        const size_t za = buf_ctz(a), zb = buf_ctz(b);
+        buf_shr(a, za);
+        buf_shr(b, zb);
+        while (a.size() > 2 || b.size() > 2) {
+            const int order = words::cmp(a, b);
+            if (order == 0) break;
+            if (order < 0) a.swap(b);
+            buf_sub(a, b);
+            buf_shr(a, buf_ctz(a));
+        }
+        if (a.size() <= 2) {
+            const auto g = std::gcd(buf_to_u64(a), buf_to_u64(b));
+            a.resize(1);
+            a[0] = static_cast<std::uint32_t>(g);
+            if (g >> 32) a.push_back(static_cast<std::uint32_t>(g >> 32));
+        }
+        buf_shl(a, std::min(za, zb));
+        return from_biguint(BigUint::from_words(std::move(a)));
     }
 
     // lcm = (|a| / gcd) * |b| with the division first to bound the
@@ -585,8 +605,8 @@ public:
         if (mag_.is_zero() || other.mag_.is_zero()) {
             return from_biguint(BigUint());
         }
-        const BigInt g = gcd(other);
-        const BigUint q = BigUint::divrem(mag_, g.mag_).first;
+        // Release the GCD work buffer before allocating the product.
+        const BigUint q = BigUint::divrem(mag_, gcd(other).mag_).first;
         return from_biguint(q.mul(other.mag_));
     }
 
@@ -601,6 +621,14 @@ public:
 private:
     int sign_ = 1;
     BigUint mag_;
+
+    // Internal helpers for the in-place binary gcd; not part of the API.
+    static size_t buf_ctz(const std::vector<std::uint32_t>& v);
+    static void buf_shr(std::vector<std::uint32_t>& v, size_t k);
+    static void buf_sub(std::vector<std::uint32_t>& a,
+            const std::vector<std::uint32_t>& b);
+    static void buf_shl(std::vector<std::uint32_t>& v, size_t k);
+    static std::uint64_t buf_to_u64(const std::vector<std::uint32_t>& v);
 };
 
 inline bool operator==(const BigInt& a, const BigInt& b)
@@ -615,5 +643,91 @@ inline bool operator>(const BigInt& a, const BigInt& b)
 { return a.compare(b) > 0; }
 inline bool operator>=(const BigInt& a, const BigInt& b)
 { return a.compare(b) >= 0; }
+
+// Out-of-class definitions of BigInt's internal binary-gcd helpers; still
+// private to the class.
+
+inline size_t BigInt::buf_ctz(const std::vector<std::uint32_t>& v)
+{
+    for (size_t i = 0; i < v.size(); ++i) {
+        if (v[i] != 0) {
+#if defined(__GNUC__) || defined(__clang__)
+            return i * 32 + __builtin_ctz(v[i]);
+#else
+            size_t bits = i * 32;
+            for (auto x = v[i]; !(x & 1); x >>= 1) ++bits;
+            return bits;
+#endif
+        }
+    }
+    return 0;
+}
+
+inline void BigInt::buf_shr(std::vector<std::uint32_t>& v, size_t k)
+{
+    if (k == 0) {
+        return;
+    }
+    const size_t total = v.size() * 32;
+    if (k >= total) {
+        v.clear();
+        return;
+    }
+    const size_t ws = k / 32;
+    const unsigned bs = k % 32;
+    for (size_t i = 0; i + ws < v.size(); ++i) {
+        std::uint32_t out = v[i + ws] >> bs;
+        if (bs != 0 && i + ws + 1 < v.size()) {
+            out |= v[i + ws + 1] << (32 - bs);
+        }
+        v[i] = out;
+    }
+    v.resize(v.size() - ws);
+    words::trim(v);
+}
+
+// Requires a >= b.
+inline void BigInt::buf_sub(std::vector<std::uint32_t>& a,
+        const std::vector<std::uint32_t>& b)
+{
+    std::uint64_t borrow = 0;
+    for (size_t i = 0; i < a.size(); ++i) {
+        const std::uint64_t x = std::uint64_t(a[i]);
+        const std::uint64_t y = (i < b.size() ? std::uint64_t(b[i])
+                                              : std::uint64_t(0))
+                + borrow;
+        a[i] = static_cast<std::uint32_t>(x - y);
+        borrow = x < y ? 1 : 0;
+    }
+    words::trim(a);
+}
+
+inline void BigInt::buf_shl(std::vector<std::uint32_t>& v, size_t k)
+{
+    if (v.empty() || k == 0) {
+        return;
+    }
+    const size_t ws = k / 32;
+    const unsigned bs = k % 32;
+    v.insert(v.begin(), ws, std::uint32_t(0));
+    if (bs != 0) {
+        std::uint32_t carry = 0;
+        for (size_t i = 0; i < v.size(); ++i) {
+            const std::uint32_t cur = v[i];
+            v[i] = (cur << bs) | carry;
+            carry = cur >> (32 - bs);
+        }
+        if (carry) v.push_back(carry);
+    }
+    words::trim(v);
+}
+
+inline std::uint64_t BigInt::buf_to_u64(const std::vector<std::uint32_t>& v)
+{
+    // Requires v.size() <= 2.
+    const std::uint64_t lo = v.empty() ? 0 : v[0];
+    const std::uint64_t hi = v.size() > 1 ? v[1] : 0;
+    return lo | (hi << 32);
+}
 
 } // namespace razryad

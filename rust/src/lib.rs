@@ -425,17 +425,129 @@ impl BigInt {
         }
     }
 
-    /// Euclidean gcd on magnitudes, dividing first each step; the result
-    /// is nonnegative. gcd(0, 0) == 0.
+    /// Nonnegative binary gcd. gcd(0, 0) = 0.
     pub fn gcd(&self, other: &Self) -> Self {
-        let mut a = self.mag.clone();
-        let mut b = other.mag.clone();
-        while !b.is_zero() {
-            let (_, r) = words::divmod::<false>(a.words(), b.words());
-            a = b;
-            b = BigUint::from_words(r);
+        let mut a = self.mag.words().to_vec();
+        let mut b = other.mag.words().to_vec();
+        if a.len() < b.len() {
+            std::mem::swap(&mut a, &mut b);
         }
-        Self::from_magnitude(a)
+        if b.is_empty() {
+            return Self::from_magnitude(BigUint::from_words(a));
+        }
+        if a.len() > b.len() + 2 {
+            a = words::divmod::<false>(&a, &b).1;
+            if a.is_empty() {
+                return Self::from_magnitude(BigUint::from_words(b));
+            }
+        }
+        let za = Self::buf_ctz(&a);
+        let zb = Self::buf_ctz(&b);
+        Self::buf_shr(&mut a, za);
+        Self::buf_shr(&mut b, zb);
+        while a.len() > 2 || b.len() > 2 {
+            match words::cmp(&a, &b) {
+                Ordering::Equal => break,
+                Ordering::Less => std::mem::swap(&mut a, &mut b),
+                Ordering::Greater => {}
+            }
+            Self::buf_sub(&mut a, &b);
+            let k = Self::buf_ctz(&a);
+            Self::buf_shr(&mut a, k);
+        }
+        if a.len() <= 2 {
+            let g = Self::gcd_u64(Self::buf_to_u64(&a), Self::buf_to_u64(&b));
+            a.truncate(1);
+            a[0] = g as u32;
+            if g >> 32 != 0 {
+                a.push((g >> 32) as u32);
+            }
+        }
+        Self::buf_shl(&mut a, za.min(zb));
+        Self::from_magnitude(BigUint::from_words(a))
+    }
+
+    fn buf_ctz(v: &[u32]) -> usize {
+        for (i, &w) in v.iter().enumerate() {
+            if w != 0 {
+                return i * 32 + w.trailing_zeros() as usize;
+            }
+        }
+        0
+    }
+
+    fn buf_shr(v: &mut Vec<u32>, k: usize) {
+        if k == 0 {
+            return;
+        }
+        let total = (v.len() as u64) * 32;
+        if (k as u64) >= total {
+            v.clear();
+            return;
+        }
+        let ws = k / 32;
+        let bs = k % 32;
+        for i in 0..v.len() - ws {
+            let mut out = v[i + ws] >> bs;
+            if bs != 0 && i + ws + 1 < v.len() {
+                out |= v[i + ws + 1] << (32 - bs);
+            }
+            v[i] = out;
+        }
+        v.truncate(v.len() - ws);
+        words::trim(v);
+    }
+
+    // Requires a >= b.
+    fn buf_sub(a: &mut Vec<u32>, b: &[u32]) {
+        let mut borrow: u64 = 0;
+        for (i, ai) in a.iter_mut().enumerate() {
+            let x = u64::from(*ai);
+            let y = u64::from(if i < b.len() { b[i] } else { 0 }) + borrow;
+            *ai = x.wrapping_sub(y) as u32;
+            borrow = u64::from(x < y);
+        }
+        words::trim(a);
+    }
+
+    fn buf_shl(v: &mut Vec<u32>, k: usize) {
+        if v.is_empty() || k == 0 {
+            return;
+        }
+        let ws = k / 32;
+        let bs = k % 32;
+        v.splice(0..0, std::iter::repeat(0).take(ws));
+        if bs != 0 {
+            let mut carry: u32 = 0;
+            for cur in v.iter_mut().skip(ws) {
+                let c = *cur;
+                *cur = (c << bs) | carry;
+                carry = c >> (32 - bs);
+            }
+            if carry != 0 {
+                v.push(carry);
+            }
+        }
+        words::trim(v);
+    }
+
+    fn buf_to_u64(v: &[u32]) -> u64 {
+        // Requires v.len() <= 2.
+        let lo = u64::from(if v.is_empty() { 0 } else { v[0] });
+        let hi = u64::from(if v.len() > 1 { v[1] } else { 0 });
+        lo | (hi << 32)
+    }
+
+    // Both inputs are odd and nonzero.
+    fn gcd_u64(mut a: u64, mut b: u64) -> u64 {
+        while a != b {
+            if a < b {
+                std::mem::swap(&mut a, &mut b);
+            }
+            a -= b;
+            a >>= a.trailing_zeros();
+        }
+        a
     }
 
     /// lcm = (|a| / gcd) * |b| with the division first to bound the
@@ -444,8 +556,12 @@ impl BigInt {
         if self.is_zero() || other.is_zero() {
             return Self::zero();
         }
-        let g = self.gcd(other);
-        let q = self.mag.divrem(&g.mag).expect("gcd is nonzero").0;
+        // Release the GCD work buffer before allocating the product.
+        let q = self
+            .mag
+            .divrem(&self.gcd(other).mag)
+            .expect("gcd is nonzero")
+            .0;
         Self::from_magnitude(q.mul(&other.mag))
     }
 }
