@@ -79,18 +79,23 @@ int main(void) {
 ```java
 import org.razryad.BigInt;
 // Внутри метода:
-BigInt hands = new BigInt(52).binomial(5);
-BigInt.Pair qr = new BigInt(-7).divRem(new BigInt(-3));
-System.out.println(hands);                     // 2598960
-System.out.println(qr.first + " " + qr.second); // 3 2
+try (BigInt n = new BigInt(52); BigInt hands = n.binomial(5);
+     BigInt x = new BigInt(-7); BigInt y = new BigInt(-3);
+     BigInt.Pair qr = x.divRem(y)) {
+    System.out.println(hands);                     // 2598960
+    System.out.println(qr.first + " " + qr.second); // 3 2
+}
 ```
 
 ```csharp
 using Razryad;
-var x = new BigInt("18446744073709551616");
+using var x = new BigInt("18446744073709551616");
 var (s, r) = x.SqrtRem();
-Console.WriteLine(s * s + r == x); // True
-Console.WriteLine(new BigInt(-7) % new BigInt(-3)); // 2
+using (s) using (r) {
+    using var square = s * s;
+    using var restored = square + r;
+    Console.WriteLine(restored == x); // True
+}
 ```
 
 Для DivRem, SqrtRem и RootRem первый компонент — частное или корень, второй —
@@ -100,10 +105,22 @@ Console.WriteLine(new BigInt(-7) % new BigInt(-3)); // 2
 или FormatException. Отказ ядра — ArithmeticException, в C# для нулевого
 делителя — DivideByZeroException.
 
-В отличие от Python, эти объекты хранят канонический десятичный текст.
-JNI и P/Invoke заново преобразуют операнды при каждом вычислении и освобождают
-нативные объекты до возврата. Пользователю не нужен close или Dispose.
-В длинных цепочках учитывайте расходы преобразования; ускорение не заявляется.
+У каждого BigInt собственный нативный объект. Арифметические результаты
+передаются между операциями без форматирования и повторного чтения чисел.
+Текст используется при создании из строки или long, при выводе и хешировании,
+для небольших параметров int и получения −1/0/1 при сравнении. Старые
+строковые интерфейсы остаются доступны. Нужен JNI-мост из той же сборки.
+
+В Java 8 используйте try-with-resources. Pair.close() закрывает оба результата.
+В C# используйте using для каждого BigInt, включая элементы кортежа.
+Закрытие входа не закрывает результат. Повторное закрытие безопасно.
+После закрытия арифметика и вывод отклоняются с IllegalStateException
+или ObjectDisposedException. Для незакрытых объектов есть резервная очистка
+через PhantomReference и фоновый поток Java либо SafeHandle в .NET.
+Она не гарантирует немедленного освобождения памяти. При закрытии во время
+вызова освобождение откладывается до возврата заимствованных указателей.
+
+[Измерения стоимости обёрток](../bench/bindings/README.md).
 
 ## C# и Java
 

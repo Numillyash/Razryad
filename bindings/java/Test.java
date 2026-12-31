@@ -497,6 +497,56 @@ class Test {
             try { a7.divRem(zero); throw new AssertionError("zero divisor"); }
             catch (ArithmeticException expected) {}
         }
+        {
+            // close twice: idempotent, the second close must not throw
+            BigInt a = new BigInt("7");
+            a.close();
+            a.close();
+
+            // use after close: toString must throw IllegalStateException
+            try {
+                a.toString();
+                throw new AssertionError("use after close");
+            } catch (IllegalStateException expected) {}
+
+            // pair survives input disposal
+            BigInt.Pair p;
+            try (BigInt x = new BigInt("27"); BigInt y = new BigInt("3")) {
+                p = x.divRem(y);            // 27 / 3 = 9 r 0 (Euclidean)
+            }
+            if (!p.first.toString().equals("9") || !p.second.toString().equals("0"))
+                throw new AssertionError("pair after disposal");
+
+            // GC during a long add chain; exact result must survive
+            BigInt acc = new BigInt("0");
+            for (int i = 1; i <= 200; i++) {
+                acc = acc.add(new BigInt(Integer.toString(i)));
+                if (i % 50 == 0) {
+                    System.gc();
+                    acc = acc.add(new BigInt("0"));   // keep chain live across GC
+                }
+            }
+            if (!acc.toString().equals("20100"))      // 1 + 2 + ... + 200
+                throw new AssertionError("add chain after GC");
+            p.close(); acc.close();
+        }
+        // The operation may finish before close or reject a closed input.
+        for (int attempt = 0; attempt < 20; attempt++) {
+            final BigInt shared = new BigInt(37);
+            java.util.concurrent.FutureTask<Void> task = new java.util.concurrent.FutureTask<>(() -> {
+                for (int i = 0; i < 500; i++) {
+                    try (BigInt x = shared.add(shared)) {
+                        if (!x.toString().equals("74")) throw new AssertionError("borrow");
+                    } catch (IllegalStateException closed) { break; }
+                }
+                return null;
+            });
+            new Thread(task).start();
+            Thread.yield();
+            shared.close();
+            try { task.get(5, java.util.concurrent.TimeUnit.SECONDS); }
+            catch (Exception ex) { throw new AssertionError(ex); }
+        }
         System.out.println("Java OK");
     }
 }

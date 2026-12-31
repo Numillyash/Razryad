@@ -1,103 +1,198 @@
 package org.razryad;
 
+import java.lang.ref.PhantomReference;
+import java.lang.ref.ReferenceQueue;
 import java.util.Objects;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import org.razryad.Razryad.Op;
 
-/** Immutable integer. Only canonical decimal text survives a JNI call. */
-public final class BigInt implements Comparable<BigInt> {
-    private final String value;
+/** Immutable native integer. Close promptly in hot loops; GC is a fallback. */
+public final class BigInt implements Comparable<BigInt>, AutoCloseable {
+    private static native long parseNative(String text);
+    private static native void releaseNative(long ptr);
+    private static native String formatNative(long ptr);
+    private static native void applyNative(int op, long a, long b, long[] out);
 
-    public BigInt(long x) { value = Long.toString(x); }
+    private static final ReferenceQueue<BigInt> QUEUE = new ReferenceQueue<>();
+    private static final Set<Owner> LIVE = ConcurrentHashMap.newKeySet();
 
-    public BigInt(String text) {
-        Objects.requireNonNull(text, "text");
-        int start = text.startsWith("-") ? 1 : 0;
-        if (start == text.length()) throw new NumberFormatException("Missing digits");
-        for (int i = start; i < text.length(); i++) {
-            char c = text.charAt(i);
-            if (c < '0' || c > '9') throw new NumberFormatException("Expected ASCII digits");
-        }
-        int i = start;
-        while (i < text.length() && text.charAt(i) == '0') i++;
-        value = i == text.length() ? "0" : (start == 1 ? "-" : "") + text.substring(i);
+    static {
+        Razryad.ensureLoaded();
+        // Java 8 has no Cleaner. Only outstanding loans retain the referent.
+        Thread reaper = new Thread(() -> {
+            for (;;) {
+                try { ((Owner) QUEUE.remove()).close(); }
+                catch (InterruptedException ignored) { /* continue draining */ }
+            }
+        }, "Razryad native cleanup");
+        reaper.setDaemon(true);
+        reaper.start();
     }
 
-    public static final class Pair {
+    private static final class Owner extends PhantomReference<BigInt> {
+        private long ptr;
+        private int loans;
+        private BigInt pinned;
+        private boolean closed;
+
+        Owner(BigInt target) { super(target, QUEUE); }
+        synchronized void init(long address) {
+            if (address == 0) throw new IllegalStateException("Missing native result");
+            if (closed) throw new IllegalStateException("Owner closed");
+            LIVE.add(this);
+            ptr = address;
+        }
+        synchronized long borrow(BigInt target) {
+            if (closed) throw new IllegalStateException("BigInt closed");
+            pinned = target;
+            loans++;
+            return ptr;
+        }
+        synchronized void giveBack() {
+            if (--loans == 0) {
+                pinned = null;
+                if (closed) free();
+            }
+        }
+        synchronized void close() {
+            if (closed) return;
+            closed = true;
+            if (loans == 0) free();
+        }
+        private void free() {
+            LIVE.remove(this);
+            clear();
+            releaseNative(ptr);
+            ptr = 0;
+        }
+    }
+
+    private final Owner owner = new Owner(this);
+
+    public BigInt(long x) { this(Long.toString(x)); }
+    public BigInt(String text) {
+        long ptr = parseNative(Objects.requireNonNull(text, "text"));
+        try { owner.init(ptr); }
+        catch (Throwable ex) { releaseNative(ptr); throw ex; }
+    }
+    private BigInt(long[] slots, int i) {
+        owner.init(slots[i]);
+        slots[i] = 0;
+    }
+    @Override public void close() { owner.close(); }
+
+    public static final class Pair implements AutoCloseable {
         public final BigInt first;
         public final BigInt second;
-        private Pair(String[] parts) {
-            first = new BigInt(parts[0]);
-            second = new BigInt(parts[1]);
+        private Pair(long[] slots) {
+            first = new BigInt(slots, 0);
+            try { second = new BigInt(slots, 1); }
+            catch (Throwable ex) { first.close(); throw ex; }
         }
+        @Override public void close() { first.close(); second.close(); }
     }
 
-    @Override public String toString() { return value; }
-    @Override public int hashCode() { return value.hashCode(); }
+    private void apply(Op op, BigInt other, long[] slots) {
+        long a = owner.borrow(this);
+        try {
+            long b = other == null ? 0 : other.owner.borrow(other);
+            try { applyNative(op.ordinal()+1, a, b, slots); }
+            finally { if (other != null) other.owner.giveBack(); }
+        } finally { owner.giveBack(); }
+    }
+    private BigInt one(Op op, BigInt other) {
+        long[] slots = new long[1];
+        try {
+            apply(op, other, slots);
+            return new BigInt(slots, 0);
+        } finally { if (slots[0] != 0) releaseNative(slots[0]); }
+    }
+    private Pair pair(Op op, BigInt other) {
+        long[] slots = new long[2];
+        try {
+            apply(op, other, slots);
+            return new Pair(slots);
+        } finally {
+            for (long ptr : slots) if (ptr != 0) releaseNative(ptr);
+        }
+    }
+    private BigInt indexed(Op op, int k) {
+        try (BigInt index = new BigInt(k)) { return one(op, index); }
+    }
+
+    @Override public String toString() {
+        long ptr = owner.borrow(this);
+        try { return formatNative(ptr); } finally { owner.giveBack(); }
+    }
+    @Override public int hashCode() { return toString().hashCode(); }
     @Override public boolean equals(Object other) {
-        return other instanceof BigInt && value.equals(((BigInt) other).value);
+        return this == other || (other instanceof BigInt && compareTo((BigInt) other) == 0);
     }
     @Override public int compareTo(BigInt other) {
-        return Integer.parseInt(Razryad.apply(Op.CMP, value, other.value)[0]);
+        try (BigInt result = one(Op.CMP, Objects.requireNonNull(other))) {
+            return Integer.parseInt(result.toString());
+        }
     }
 
     public BigInt add(BigInt other) {
-        return new BigInt(Razryad.apply(Op.ADD, value, other.value)[0]);
+        return one(Op.ADD, Objects.requireNonNull(other));
     }
     public BigInt subtract(BigInt other) {
-        return new BigInt(Razryad.apply(Op.SUB, value, other.value)[0]);
+        return one(Op.SUB, Objects.requireNonNull(other));
     }
     public BigInt multiply(BigInt other) {
-        return new BigInt(Razryad.apply(Op.MUL, value, other.value)[0]);
+        return one(Op.MUL, Objects.requireNonNull(other));
     }
     public BigInt gcd(BigInt other) {
-        return new BigInt(Razryad.apply(Op.GCD, value, other.value)[0]);
+        return one(Op.GCD, Objects.requireNonNull(other));
     }
     public BigInt lcm(BigInt other) {
-        return new BigInt(Razryad.apply(Op.LCM, value, other.value)[0]);
+        return one(Op.LCM, Objects.requireNonNull(other));
     }
     public BigInt and(BigInt other) {
-        return new BigInt(Razryad.apply(Op.AND, value, other.value)[0]);
+        return one(Op.AND, Objects.requireNonNull(other));
     }
     public BigInt or(BigInt other) {
-        return new BigInt(Razryad.apply(Op.OR, value, other.value)[0]);
+        return one(Op.OR, Objects.requireNonNull(other));
     }
     public BigInt xor(BigInt other) {
-        return new BigInt(Razryad.apply(Op.XOR, value, other.value)[0]);
+        return one(Op.XOR, Objects.requireNonNull(other));
     }
     public BigInt negate() {
-        return new BigInt(Razryad.apply(Op.NEG, value, null)[0]);
+        return one(Op.NEG, null);
     }
     public BigInt not() {
-        return new BigInt(Razryad.apply(Op.NOT, value, null)[0]);
+        return one(Op.NOT, null);
     }
     public BigInt square() {
-        return new BigInt(Razryad.apply(Op.SQUARE, value, null)[0]);
+        return one(Op.SQUARE, null);
     }
     public BigInt factorial() {
-        return new BigInt(Razryad.apply(Op.FACTORIAL, value, null)[0]);
+        return one(Op.FACTORIAL, null);
     }
     public BigInt fibonacci() {
-        return new BigInt(Razryad.apply(Op.FIB, value, null)[0]);
+        return one(Op.FIB, null);
     }
     public BigInt shiftLeft(int k) {
-        return new BigInt(Razryad.apply(Op.SHL, value, Integer.toString(k))[0]);
+        return indexed(Op.SHL, k);
     }
     public BigInt shiftRight(int k) {
-        return new BigInt(Razryad.apply(Op.SHR, value, Integer.toString(k))[0]);
+        return indexed(Op.SHR, k);
     }
     public BigInt pow(int k) {
-        return new BigInt(Razryad.apply(Op.POW, value, Integer.toString(k))[0]);
+        return indexed(Op.POW, k);
     }
     public BigInt binomial(int k) {
-        return new BigInt(Razryad.apply(Op.BINOM, value, Integer.toString(k))[0]);
+        return indexed(Op.BINOM, k);
     }
     public Pair divRem(BigInt other) {
-        return new Pair(Razryad.apply(Op.DIVREM, value, other.value));
+        return pair(Op.DIVREM, Objects.requireNonNull(other));
     }
     public Pair sqrtRem() {
-        return new Pair(Razryad.apply(Op.SQRTREM, value, null));
+        return pair(Op.SQRTREM, null);
     }
     public Pair rootRem(int k) {
-        return new Pair(Razryad.apply(Op.ROOTREM, value, Integer.toString(k)));
+        try (BigInt index = new BigInt(k)) { return pair(Op.ROOTREM, index); }
     }
 }

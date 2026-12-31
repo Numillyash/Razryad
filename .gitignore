@@ -6,3 +6,5 @@
 /bindings/csharp/**/obj/
 /build/
 __pycache__/
+/bench/bindings/bin/
+/bench/bindings/obj/

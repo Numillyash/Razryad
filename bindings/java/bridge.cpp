@@ -49,3 +49,58 @@ extern "C" JNIEXPORT jstring JNICALL Java_org_razryad_Razryad_compute(
         return nullptr;
     }
 }
+
+namespace {
+void fail(JNIEnv* env, const char* message, const char* type = "java/lang/ArithmeticException") {
+    if (!env->ExceptionCheck()) {
+        auto cls = env->FindClass(type);
+        if (cls) env->ThrowNew(cls, message);
+    }
+}
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_org_razryad_BigInt_parseNative(
+        JNIEnv* env, jclass, jstring input) {
+    try {
+        if (razryad_v1_version() != 1) throw std::runtime_error("ABI mismatch");
+        auto x = parse(env, input);
+        return reinterpret_cast<jlong>(x.release());
+    } catch (const std::exception& e) {
+        fail(env, e.what(), "java/lang/NumberFormatException");
+        return 0;
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_razryad_BigInt_releaseNative(
+        JNIEnv*, jclass, jlong ptr) {
+    razryad_v1_release(reinterpret_cast<rz_int*>(ptr));
+}
+
+extern "C" JNIEXPORT jstring JNICALL Java_org_razryad_BigInt_formatNative(
+        JNIEnv* env, jclass, jlong ptr) {
+    try {
+        return env->NewStringUTF(decimal(reinterpret_cast<rz_int*>(ptr)).c_str());
+    } catch (const std::exception& e) {
+        fail(env, e.what());
+        return nullptr;
+    }
+}
+
+extern "C" JNIEXPORT void JNICALL Java_org_razryad_BigInt_applyNative(
+        JNIEnv* env, jclass, jint op, jlong a, jlong b, jlongArray slots) {
+    try {
+        rz_int *p = nullptr, *q = nullptr;
+        const jsize count = env->GetArrayLength(slots);
+        check(razryad_v1_apply(op, reinterpret_cast<rz_int*>(a), reinterpret_cast<rz_int*>(b),
+                               &p, count == 2 ? &q : nullptr));
+        Handle first(p, razryad_v1_release), second(q, razryad_v1_release);
+        jlong values[] = {reinterpret_cast<jlong>(p), reinterpret_cast<jlong>(q)};
+        env->SetLongArrayRegion(slots, 0, q ? 2 : 1, values);
+        if (!env->ExceptionCheck()) {
+            first.release();
+            second.release();
+        }
+    } catch (const std::exception& e) {
+        fail(env, e.what());
+    }
+}

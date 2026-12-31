@@ -455,4 +455,53 @@ for (int i = 0; i < 300; i++) {
     try { _ = a7 / zero; throw new Exception("zero divisor"); }
     catch (DivideByZeroException) {}
 }
+{
+    // Dispose twice: idempotent, the second Dispose must not throw
+    var a = new BigInt("7");
+    a.Dispose();
+    a.Dispose();
+
+    // use after dispose: ToString must throw ObjectDisposedException
+    try {
+        _ = a.ToString();
+        throw new Exception("use after dispose");
+    } catch (ObjectDisposedException) {}
+
+    // pair survives input disposal
+    (BigInt First, BigInt Second) p;
+    using (var x = new BigInt("27"))
+    using (var y = new BigInt("3")) {
+        p = x.DivRem(y);            // 27 / 3 = 9 r 0 (Euclidean)
+    }
+    if (p.First.ToString() != "9" || p.Second.ToString() != "0")
+        throw new Exception("pair after disposal");
+
+    // GC during a long add chain; exact result must survive
+    var acc = new BigInt("0");
+    for (int i = 1; i <= 200; i++) {
+        acc = acc.Add(new BigInt(i.ToString()));
+        if (i % 50 == 0) {
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            acc = acc.Add(new BigInt("0"));   // keep chain live across GC
+        }
+    }
+    if (acc.ToString() != "20100")            // 1 + 2 + ... + 200
+        throw new Exception("add chain after GC");
+    p.First.Dispose(); p.Second.Dispose(); acc.Dispose();
+}
+for (int attempt = 0; attempt < 20; attempt++) {
+    var shared = new BigInt(37);
+    var task = System.Threading.Tasks.Task.Run(() => {
+        for (int i = 0; i < 500; i++) {
+            try {
+                using var result = shared + shared;
+                if (result.ToString() != "74") throw new Exception("borrow");
+            } catch (ObjectDisposedException) { break; }
+        }
+    });
+    System.Threading.Thread.Yield();
+    shared.Dispose();
+    if (!task.Wait(TimeSpan.FromSeconds(5))) throw new Exception("dispose timeout");
+}
 Console.WriteLine("C# OK");

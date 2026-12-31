@@ -11,6 +11,7 @@ public final class Razryad {
         System.load(bridge);
     }
     private Razryad() {}
+    static void ensureLoaded() {}
     public enum Op { ADD, SUB, MUL, DIVREM, GCD, LCM, CMP, NEG, SQUARE, SQRTREM,
                      POW, ROOTREM, AND, OR, XOR, NOT, SHL, SHR, FACTORIAL, FIB, BINOM }
     private static native String compute(int op, String a, String b);

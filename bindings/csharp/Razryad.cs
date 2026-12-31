@@ -21,24 +21,24 @@ public static class Integers {
     [DllImport(Lib, EntryPoint="razryad_v1_parse", CallingConvention=CallingConvention.Cdecl)]
     private static extern int Parse(byte[] data, nuint len, out IntPtr value);
     [DllImport(Lib, EntryPoint="razryad_v1_release", CallingConvention=CallingConvention.Cdecl)]
-    private static extern void Release(IntPtr value);
+    internal static extern void Release(IntPtr value);
     [DllImport(Lib, EntryPoint="razryad_v1_format", CallingConvention=CallingConvention.Cdecl)]
     private static extern int Format(IntPtr value, [Out] byte[]? data, nuint cap, out nuint len);
     [DllImport(Lib, EntryPoint="razryad_v1_apply", CallingConvention=CallingConvention.Cdecl)]
-    private static extern int Eval(Op op, IntPtr a, IntPtr b, out IntPtr x, IntPtr second);
+    internal static extern int Eval(Op op, IntPtr a, IntPtr b, out IntPtr x, IntPtr second);
     [DllImport(Lib, EntryPoint="razryad_v1_apply", CallingConvention=CallingConvention.Cdecl)]
-    private static extern int Pair(Op op, IntPtr a, IntPtr b, out IntPtr x, out IntPtr y);
+    internal static extern int Pair(Op op, IntPtr a, IntPtr b, out IntPtr x, out IntPtr y);
 
-    private static void Check(int status) {
+    internal static void Check(int status) {
         if (status == 3) throw new DivideByZeroException();
         if (status != 0) throw new ArithmeticException($"Razryad status {status}");
     }
-    private static IntPtr Read(string text) {
+    internal static IntPtr Read(string text) {
         var bytes = Encoding.UTF8.GetBytes(text);
         Check(Parse(bytes, (nuint)bytes.Length, out var value));
         return value;
     }
-    private static string Decimal(IntPtr value) {
+    internal static string Decimal(IntPtr value) {
         Check(Format(value, null, 0, out var len));
         var bytes = new byte[checked((int)len)];
         Check(Format(value, bytes, len, out _));
