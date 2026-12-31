@@ -1,5 +1,6 @@
 """One provider per process. Use -I with an installed wheel, or set PYTHONPATH."""
 import ctypes as c
+import gc
 import json
 import math
 import operator
@@ -7,6 +8,28 @@ import random
 from pathlib import Path
 import razryad as r
 from razryad import BigInt as N
+
+# Test release ordering without ever dereferencing an expired address.
+def check_borrow():
+    calls = []
+    release = r._release
+    def observe(address):
+        calls.append(address)
+        release(address)
+    r._release = observe
+    try:
+        borrowed = N(123)._ptr
+    finally:
+        r._release = release
+    address = borrowed.value
+    gc.collect()
+    assert not calls
+    del borrowed
+    gc.collect()
+    assert calls == [address]
+
+
+check_borrow()
 
 # Raw failure semantics and non-NUL-terminated buffers.
 x = N("-123")

@@ -49,7 +49,9 @@ class BigInt:
     def _own(cls, ptr):
         obj = object.__new__(cls)
         obj._ptr = ptr
-        finalize(obj, _release, ptr)
+        # A ctypes call may still hold the pointer after a temporary BigInt
+        # has gone out of scope. Never retain the finalized pointer itself.
+        finalize(ptr, _release, ptr.value)
         return obj
 
     def __str__(self):
