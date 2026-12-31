@@ -1,6 +1,6 @@
 # Объединённый профиль W64: выбор пути деления
 
-[Fibonacci](final.md) ? [Factorial](factorial.md) / [Add & subtract](sums.md)
+[Фибоначчи](final.md) · [Факториал](factorial.md) · [Сложение и вычитание](sums.md) · [Побитовые операции](bitwise.md)
 
 Позднее в этот профиль добавлены [корни методом Ньютона](roots.md)
 [биномиальные коэффициенты через простые множители](combinations.md)
