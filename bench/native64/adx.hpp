@@ -1,6 +1,9 @@
 #pragma once
 #include <cstddef>
 #include <cstdint>
+#if defined(__x86_64__) && defined(__clang__) && defined(__GNUC__) && !defined(RAZRYAD_PORTABLE)
+#include <cpuid.h>
+#endif
 
 namespace razryad::x64 {
 // Caller guarantees d!=0 and hi<d. These are precisely the DIVQ conditions
@@ -24,7 +27,17 @@ inline uint64_t estimate(uint64_t hi, uint64_t lo, uint64_t top) {
 }
 inline bool available() {
 #if defined(__x86_64__) && defined(__GNUC__) && !defined(RAZRYAD_PORTABLE)
+#ifdef __clang__
+    // Older Clang rejects "adx" in __builtin_cpu_supports.
+    static const bool supported = [] {
+        unsigned a,b,c,d;
+        constexpr unsigned mask=(1u<<8)|(1u<<19); // BMI2 and ADX, leaf 7 EBX
+        return __get_cpuid_count(7,0,&a,&b,&c,&d) && (b&mask)==mask;
+    }();
+    return supported;
+#else
     return __builtin_cpu_supports("bmi2") && __builtin_cpu_supports("adx");
+#endif
 #else
     return false;
 #endif
@@ -76,6 +89,7 @@ inline void triangle(const uint64_t* a,size_t n,uint64_t* out) {
 #endif
 
 inline bool try_triangle(const uint64_t* a,size_t n,uint64_t* out) {
+    (void)a; (void)n; (void)out;
 #if defined(__x86_64__) && defined(__GNUC__) && !defined(RAZRYAD_PORTABLE)
 #ifndef RZ_NO_TRIANGLE
     if (n>=8 && available()) {
@@ -89,6 +103,7 @@ inline bool try_triangle(const uint64_t* a,size_t n,uint64_t* out) {
 
 inline bool try_product(const uint64_t* a, size_t m, const uint64_t* b,
                         size_t n, uint64_t* out) {
+    (void)a; (void)m; (void)b; (void)n; (void)out;
 #if defined(__x86_64__) && defined(__GNUC__) && !defined(RAZRYAD_PORTABLE)
     if (m && n>=8 && available()) {
         product(a,m,b,n,out);
