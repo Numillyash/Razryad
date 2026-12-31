@@ -1,55 +1,18 @@
 # Разряд / Razryad
 
-[W8 / W16 / W32: НОД, НОК, степени, корни, факториалы](embedded/math.md)
-
-[W8 / W16 / W32: арифметика без кучи, AVR / RP2040](embedded/words.md)
-
-[W64: mul_into / divrem_into без выделения памяти](bench/native64/into.md)
-
-[W64: общий буфер Burnikel–Ziegler / Karatsuba](bench/native64/arena.md)
-
-[Burnikel–Ziegler: память и время, C++ / Rust](bench/native64/bz-reuse.md)
-
-[Burnikel–Ziegler: эксперимент 2n/n, C++ / Rust](bench/native64/bz.md)
-
-[W64: деление с остатком, C++ / Rust](bench/native64/div-signed.md)
-
-[Корни степеней 3–32 и новые замеры против GMP](bench/native64/nth.md)
-
-[Блочный квадратный корень с остатком: C++ и Rust, замеры до и после](bench/native64/sqrt.md)
-
-[Ночной аудит: изменения, результаты и ограничения](docs/night-2026-12-31.ru.md)
-
-[Корни в профиле --fast: метод Ньютона и сопоставление с GMP](bench/native64/roots.md)
-
-[Сравнение с GMP по всем 21 операциям и десятичному вводу-выводу](bench/native64/comparison.md)
-
-[Профиль x86-64 в одной команде: W64, Карацуба, Лемер и деление](bench/native64/fast.md)
-
-[Гибридный НОД Лемера в W64: C++ и Rust](bench/native64/lehmer.md)
-
-[Профиль x86-64: ускорение квадрата и деления](bench/native64/square-div.md)
-
-[Как ускорилось умножение: W64, Карацуба, BMI2/ADX и Toom-3](bench/native64/leaf.md)
-
-На x86-64 доступна [сборка W64 для C++ и Rust](docs/bindings.ru.md#из-исходников)
-с общим C ABI v1. Команда: `python -B abi/build.py --w64`. По умолчанию — W32.
-
-[W64 с автоматическим выбором умножения: сравнение с GMP](bench/native64/auto.md)
-
-[Нативное хранение W64: 21 операция, ввод-вывод и разбор регрессии НОД](bench/native64/README.md)
-
-[Эксперимент x86-64: Карацуба W32/W64 и стоимость упаковки](bench/desktop/README.md)
-
 Библиотека целых чисел произвольной точности с двумя независимыми ядрами:
 [C++17](cpp/razryad.hpp) и [Rust 2021](rust/src/lib.rs). Оба реализуют один
 математический контракт и не требуют внешних библиотек длинной арифметики.
+
+**[Матрица операций и план версии 1.0](docs/inventory.ru.md)** · [Микроконтроллеры](embedded/README.md) · [Сравнение с GMP](bench/native64/comparison.md)
 
 **[Скачать 0.1.0 для Windows и Linux x86-64](https://github.com/Numillyash/Razryad/releases/tag/v0.1.0)** · [Подключение](docs/bindings.ru.md) · [Apache-2.0](LICENSE) · [Авторы](AUTHORS.md)
 
 Первый экспериментальный выпуск. Представление — отдельный знак и массив
 32-битных слов. API может меняться. Это настольная сборка с динамической памятью,
 не криптографический модуль. Проект вырос из [курсовой работы 2022 года](https://github.com/Numillyash/Coursework).
+
+Ветка main содержит изменения после релиза, в том числе [исправление времени жизни объектов Python](docs/bindings.ru.md#python-310). Сборки из исходников пока используют тот же номер 0.1.0.
 
 ## Быстрый старт
 
@@ -145,3 +108,46 @@ python -B tests/native.py build/cpp.exe build/rust/release/examples/replay.exe
 проверены на ПК и в симуляторе ATmega328P. Доступны также побитовые операции,
 сдвиги, НОД, НОК, степени, корни и [пример Arduino Uno](embedded/arduino/FixedDemo/FixedDemo.ino).
 [Сравнение W8, W16 и W32](embedded/avr/README.md). В настольные архивы не входит.
+
+## Исследования и экспериментальные профили
+
+[W8 / W16 / W32: НОД, НОК, степени, корни, факториалы](embedded/math.md)
+
+[W8 / W16 / W32: арифметика без кучи, AVR / RP2040](embedded/words.md)
+
+[W64: mul_into / divrem_into без выделения памяти](bench/native64/into.md)
+
+[W64: общий буфер Burnikel–Ziegler / Karatsuba](bench/native64/arena.md)
+
+[Burnikel–Ziegler: память и время, C++ / Rust](bench/native64/bz-reuse.md)
+
+[Burnikel–Ziegler: эксперимент 2n/n, C++ / Rust](bench/native64/bz.md)
+
+[W64: деление с остатком, C++ / Rust](bench/native64/div-signed.md)
+
+[Корни степеней 3–32 и новые замеры против GMP](bench/native64/nth.md)
+
+[Блочный квадратный корень с остатком: C++ и Rust, замеры до и после](bench/native64/sqrt.md)
+
+[Ночной аудит: изменения, результаты и ограничения](docs/night-2026-12-31.ru.md)
+
+[Корни в профиле --fast: метод Ньютона и сопоставление с GMP](bench/native64/roots.md)
+
+[Сравнение с GMP по всем 21 операциям и десятичному вводу-выводу](bench/native64/comparison.md)
+
+[Профиль x86-64 в одной команде: W64, Карацуба, Лемер и деление](bench/native64/fast.md)
+
+[Гибридный НОД Лемера в W64: C++ и Rust](bench/native64/lehmer.md)
+
+[Профиль x86-64: ускорение квадрата и деления](bench/native64/square-div.md)
+
+[Как ускорилось умножение: W64, Карацуба, BMI2/ADX и Toom-3](bench/native64/leaf.md)
+
+На x86-64 доступна [сборка W64 для C++ и Rust](docs/bindings.ru.md#из-исходников)
+с общим C ABI v1. Команда: `python -B abi/build.py --w64`. По умолчанию — W32.
+
+[W64 с автоматическим выбором умножения: сравнение с GMP](bench/native64/auto.md)
+
+[Нативное хранение W64: 21 операция, ввод-вывод и разбор регрессии НОД](bench/native64/README.md)
+
+[Эксперимент x86-64: Карацуба W32/W64 и стоимость упаковки](bench/desktop/README.md)
