@@ -1,5 +1,7 @@
 # Квадратный корень с остатком: блочный шаг W64
 
+[Корни степеней 3–32 и новые замеры против GMP](nth.md)
+
 31.12.2026 · Windows x86-64 · MinGW GCC 13.2 и Rust 1.85.1 release.
 [Стенд](sqrt_profile.py) · [C++](sqrt.hpp) · [Rust](sqrt.rs) ·
 [Замеры C++](sqrt-cpp-win.csv) · [Замеры Rust](sqrt-rs-win.csv)

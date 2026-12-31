@@ -7,31 +7,41 @@
         if degree<=32 && (bits<=64 || degree<=16 || bits>10*degree as usize) {
             let k=degree as usize;
             let shift=bits.saturating_sub(64).div_ceil(k);
-            let skip=shift*k;
-            let (idx,off)=(skip/64,skip%64);
-            let mut prefix=w[idx]>>off;
-            if off!=0 && idx+1<w.len(){prefix|=w[idx+1]<<(64-off);}
-            let mut lo=1u64;
-            let mut hi=1u64<<(bits-skip).div_ceil(k);
-            while hi-lo>1 {
-                let mid=(lo+hi)/2;
-                let mut v=1u128;
-                for _ in 0..degree {
-                    if v>prefix as u128 {break}
-                    v*=mid as u128;
+            let mut x = if bits >= 4096 {
+                // Add one before restoring the dropped root words.
+                let t = w.len()/(2*k);
+                let high = Self::from_magnitude(BigUint::from_words(w[k*t..].to_vec()));
+                let upper = high.rootrem(degree)?.0.mag.add(&BigUint::from_words(vec![1]));
+                let mut v = vec![0; t];
+                v.extend_from_slice(upper.words());
+                Self::from_magnitude(BigUint::from_words(v))
+            } else {
+                let skip=shift*k;
+                let (idx,off)=(skip/64,skip%64);
+                let mut prefix=w[idx]>>off;
+                if off!=0 && idx+1<w.len(){prefix|=w[idx+1]<<(64-off);}
+                let mut lo=1u64;
+                let mut hi=1u64<<(bits-skip).div_ceil(k);
+                while hi-lo>1 {
+                    let mid=(lo+hi)/2;
+                    let mut v=1u128;
+                    for _ in 0..degree {
+                        if v>prefix as u128 {break}
+                        v*=mid as u128;
+                    }
+                    if v<=prefix as u128 {lo=mid} else {hi=mid}
                 }
-                if v<=prefix as u128 {lo=mid} else {hi=mid}
-            }
-            if shift==0 {
-                let x=Self {sign:self.sign,mag:BigUint::from_words(vec![lo])};
-                let rem=self.sub(&x.pow(degree));
-                return Some((x,rem));
-            }
-            let seed=(hi as u128)<<(shift%64);
-            let mut digits=vec![0;shift/64];
-            digits.push(seed as u64);
-            if seed>>64!=0 {digits.push((seed>>64) as u64);}
-            let mut x=Self::from_magnitude(BigUint::from_words(digits));
+                if shift==0 {
+                    let x=Self {sign:self.sign,mag:BigUint::from_words(vec![lo])};
+                    let rem=self.sub(&x.pow(degree));
+                    return Some((x,rem));
+                }
+                let seed=(hi as u128)<<(shift%64);
+                let mut digits=vec![0;shift/64];
+                digits.push(seed as u64);
+                if seed>>64!=0 {digits.push((seed>>64) as u64);}
+                Self::from_magnitude(BigUint::from_words(digits))
+            };
             let divisor=BigUint::from_words(vec![k as u64]);
             let factor=BigUint::from_words(vec![k as u64-1]);
             loop {
