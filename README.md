@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[W64: mul_into / divrem_into без выделения памяти](bench/native64/into.md)
+
 [W64: общий буфер Burnikel–Ziegler / Karatsuba](bench/native64/arena.md)
 
 [Burnikel–Ziegler: память и время, C++ / Rust](bench/native64/bz-reuse.md)

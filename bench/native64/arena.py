@@ -19,14 +19,18 @@ def arena(dst, leaf):
         i = src.rindex(start)
         loop = src[i:src.index(stop, i)]
         loop = loop.replace("v.data()", "v").replace("u.data()", "u").replace("if QUOTIENT {", "{")
+        api = (SRC / ("into." + ext)).read_text(encoding="utf8")
+        api = api.replace("LEAF", str(leaf)).replace("// KNUTH", "\n" + textwrap.indent(
+            textwrap.dedent(loop).strip(), " " * (20 if ext == "hpp" else 16)))
         code = (SRC / ("arena." + ext)).read_text(encoding="utf8")
-        code = code.replace("LEAF", str(leaf)).replace("// KNUTH", "\n" + textwrap.indent(
-            textwrap.dedent(loop).strip(), " " * (24 if ext == "hpp" else 20)))
         p = dst / file
         s = p.read_text(encoding="utf8")
         a = s.index(marker, s.index("// Experimental 2n/n"))
         b = s.index("\n        }\n", a) + len("\n        }\n")
-        p.write_text(s[:a] + code + s[b:], encoding="utf8")
+        anchor = ("    static std::pair<BigUint, BigUint> divrem(" if ext == "hpp"
+                  else "    /// Divisor must be nonzero. None signals division by zero.")
+        pos = s.rindex(anchor, 0, a)
+        p.write_text(s[:pos] + api + "\n" + s[pos:a] + code + s[b:], encoding="utf8")
 
 
 def prepare(stage, leaf=128):
