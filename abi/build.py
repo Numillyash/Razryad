@@ -59,6 +59,7 @@ def main():
             run(sys.executable, "-B", ROOT / "bench/native64/factorial.py", source)
             run(sys.executable, "-B", ROOT / "bench/native64/sums.py", source)
             run(sys.executable, "-B", ROOT / "bench/native64/bitwise.py", source)
+            run(sys.executable, "-B", ROOT / "bench/native64/shifts.py", source)
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / "cargo"
     run(*CXX, source/"abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))
