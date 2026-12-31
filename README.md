@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[Burnikel–Ziegler: эксперимент 2n/n, C++ / Rust](bench/native64/bz.md)
+
 [W64: деление с остатком, C++ / Rust](bench/native64/div-signed.md)
 
 [Корни степеней 3–32 и новые замеры против GMP](bench/native64/nth.md)

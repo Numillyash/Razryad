@@ -1,5 +1,7 @@
 # Знаковое деление W64: копирование и нулевые цифры
 
+[Burnikel–Ziegler: эксперимент 2n/n, C++ / Rust](bz.md)
+
 Windows x86-64, MinGW GCC 13.2 (-O3), Rust 1.85.1 release. База 74ecf3b.
 Изменения только в [генераторе --fast](div_profile.py), без изменения API и W32.
 
