@@ -1,5 +1,7 @@
 # Burnikel–Ziegler: повторное использование памяти
 
+[W64: общий буфер Burnikel–Ziegler / Karatsuba](arena.md)
+
 Сравнение с [первым экспериментом](bz.md) c29c581, **не с Кнутом**.
 Оба варианта изолированы от --fast. Windows x86-64, MinGW 13.2 и Rust 1.85.1.
 [Стенд](bz_reuse.py) · [C++](bz_reuse.hpp) · [Rust](bz_reuse.rs).

@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[W64: общий буфер Burnikel–Ziegler / Karatsuba](bench/native64/arena.md)
+
 [Burnikel–Ziegler: память и время, C++ / Rust](bench/native64/bz-reuse.md)
 
 [Burnikel–Ziegler: эксперимент 2n/n, C++ / Rust](bench/native64/bz.md)
