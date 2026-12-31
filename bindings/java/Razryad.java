@@ -3,8 +3,12 @@ package org.razryad;
 /** Decimal adapter. Load the JNI bridge linked to the requested provider. */
 public final class Razryad {
     static {
-        System.load(System.getenv("RAZRYAD_LIBRARY"));
-        System.load(System.getProperty("razryad.bridge"));
+        String library = System.getenv("RAZRYAD_LIBRARY");
+        String bridge = System.getProperty("razryad.bridge");
+        if (library == null || bridge == null)
+            throw new UnsatisfiedLinkError("Set RAZRYAD_LIBRARY and -Drazryad.bridge");
+        System.load(library);
+        System.load(bridge);
     }
     private Razryad() {}
     public enum Op { ADD, SUB, MUL, DIVREM, GCD, LCM, CMP, NEG, SQUARE, SQRTREM,

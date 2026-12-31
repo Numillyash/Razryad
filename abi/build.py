@@ -82,7 +82,8 @@ def main():
             shutil.which("javac")).resolve().parents[1]
         classes = OUT/"classes"
         classes.mkdir(exist_ok=True)
-        run(jdk/"bin/javac", "-d", classes, "bindings/java/Razryad.java", "bindings/java/Test.java")
+        run(jdk/"bin/javac", "-d", classes, "bindings/java/Razryad.java",
+            "bindings/java/BigInt.java", "bindings/java/Test.java")
         manifest = OUT/"manifest.mf"
         manifest.write_text(f"Implementation-Version: {version}\n", encoding="ascii")
         run(jdk/"bin/jar", "cfm", OUT/"razryad.jar", manifest, "-C", classes, "org")

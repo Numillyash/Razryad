@@ -299,4 +299,160 @@ for (int i = 0; i < 300; i++) {
     }
 }
 
+{
+    var a7 = new BigInt("7");
+    var b3 = new BigInt("3");
+    var b10 = new BigInt("10");
+
+    // long and string constructors
+    if (new BigInt(45L).ToString() != "45" || new BigInt(-45L).ToString() != "-45")
+        throw new Exception("ctor long");
+
+    // add / subtract / multiply, sign combinations
+    if (a7.Add(b3).ToString() != "10") throw new Exception("add");
+    if (new BigInt("-7").Add(new BigInt("-3")).ToString() != "-10")
+        throw new Exception("add--");
+    if (a7.Subtract(b3).ToString() != "4") throw new Exception("sub");
+    if (new BigInt("-9223372036854775808").Subtract(new BigInt(1))
+            .ToString() != "-9223372036854775809")
+        throw new Exception("sub-");
+    if (new BigInt("-7").Multiply(b3).ToString() != "-21")
+        throw new Exception("mul");
+    if (new BigInt("-4294967296").Multiply(new BigInt("-4294967296"))
+            .ToString() != "18446744073709551616")
+        throw new Exception("mul--");
+
+    // gcd / lcm (always nonnegative results)
+    if (new BigInt("-84").Gcd(new BigInt("30")).ToString() != "6")
+        throw new Exception("gcd");
+    if (new BigInt("0").Gcd(new BigInt("5")).ToString() != "5")
+        throw new Exception("gcd0");
+    if (new BigInt("-4").Lcm(new BigInt("6")).ToString() != "12")
+        throw new Exception("lcm");
+    if (new BigInt("0").Lcm(new BigInt("5")).ToString() != "0")
+        throw new Exception("lcm0");
+
+    // and / or / xor: two's complement with infinite sign extension
+    if (new BigInt("12").And(b10).ToString() != "8") throw new Exception("and");
+    if (new BigInt("-1").And(new BigInt("5")).ToString() != "5")
+        throw new Exception("and-");
+    if (new BigInt("12").Or(b10).ToString() != "14") throw new Exception("or");
+    if (new BigInt("-1").Or(new BigInt("5")).ToString() != "-1")
+        throw new Exception("or-");
+    if (new BigInt("12").Xor(b10).ToString() != "6") throw new Exception("xor");
+    if (new BigInt("-1").Xor(new BigInt("5")).ToString() != "-6")
+        throw new Exception("xor-");
+
+    // negate / square / not
+    if (a7.Negate().ToString() != "-7") throw new Exception("neg");
+    if (new BigInt("-7").Negate().ToString() != "7") throw new Exception("neg-");
+    if (new BigInt("0").Negate().ToString() != "0") throw new Exception("neg0");
+    if (new BigInt("-7").Square().ToString() != "49") throw new Exception("square");
+    if (new BigInt("-4294967295").Square().ToString() != "18446744065119617025")
+        throw new Exception("square-");
+    if (new BigInt("0").Not().ToString() != "-1") throw new Exception("not0");
+    if (new BigInt("7").Not().ToString() != "-8") throw new Exception("not7");
+    if (new BigInt("-1").Not().ToString() != "0") throw new Exception("not-");
+
+    // factorial / fibonacci (argument is the receiver value)
+    if (new BigInt("0").Factorial().ToString() != "1") throw new Exception("fact0");
+    if (new BigInt("5").Factorial().ToString() != "120") throw new Exception("fact5");
+    if (new BigInt("20").Factorial().ToString() != "2432902008176640000")
+        throw new Exception("fact20");
+    if (new BigInt("0").Fibonacci().ToString() != "0") throw new Exception("fib0");
+    if (new BigInt("10").Fibonacci().ToString() != "55") throw new Exception("fib10");
+    if (new BigInt("100").Fibonacci().ToString() != "354224848179261915075")
+        throw new Exception("fib100");
+
+    // shiftLeft / shiftRight (right is floor, sign-round-down)
+    if (new BigInt("5").ShiftLeft(3).ToString() != "40") throw new Exception("shl");
+    if (new BigInt("-1").ShiftLeft(5).ToString() != "-32") throw new Exception("shl-");
+    if (new BigInt("-8").ShiftRight(1).ToString() != "-4") throw new Exception("shr-");
+    if (new BigInt("-7").ShiftRight(1).ToString() != "-4") throw new Exception("shr--");
+    if (new BigInt("7").ShiftRight(1).ToString() != "3") throw new Exception("shr+");
+
+    // pow / binomial
+    if (new BigInt("2").Pow(10).ToString() != "1024") throw new Exception("pow");
+    if (new BigInt("-2").Pow(3).ToString() != "-8") throw new Exception("pow-");
+    if (new BigInt("5").Pow(0).ToString() != "1") throw new Exception("pow0");
+    if (new BigInt("5").Binomial(2).ToString() != "10") throw new Exception("binom");
+    if (new BigInt("52").Binomial(5).ToString() != "2598960") throw new Exception("binom52");
+    if (new BigInt("100").Binomial(50).ToString() != "100891344545564193334812497256")
+        throw new Exception("binom100");
+    if (new BigInt("3").Binomial(5).ToString() != "0") throw new Exception("binom k>n");
+
+    // CompareTo
+    if (a7.CompareTo(b3) <= 0 || b3.CompareTo(a7) >= 0
+            || a7.CompareTo(new BigInt("7")) != 0)
+        throw new Exception("cmp");
+    if (new BigInt("-1").CompareTo(new BigInt("1")) >= 0)
+        throw new Exception("cmp-");
+
+    // DivRem: Euclidean named tuple (First, Second), r >= 0 always
+    var dr = a7.DivRem(b3);
+    if (dr.First.ToString() != "2" || dr.Second.ToString() != "1")
+        throw new Exception("divrem++");
+    var dr2 = new BigInt("-7").DivRem(new BigInt("-3"));
+    if (dr2.First.ToString() != "3" || dr2.Second.ToString() != "2")
+        throw new Exception("divrem--");
+    var dr3 = new BigInt("-7").DivRem(b3);
+    if (dr3.First.ToString() != "-3" || dr3.Second.ToString() != "2")
+        throw new Exception("divrem-+");
+    var dr4 = a7.DivRem(new BigInt("-3"));
+    if (dr4.First.ToString() != "-2" || dr4.Second.ToString() != "1")
+        throw new Exception("divrem+-");
+
+    // RootRem: named tuple (First, Second); negative odd-degree cases
+    var rr = new BigInt("27").RootRem(2);
+    if (rr.First.ToString() != "5" || rr.Second.ToString() != "2")
+        throw new Exception("rootrem2");
+    var rr2 = new BigInt("30").RootRem(3);
+    if (rr2.First.ToString() != "3" || rr2.Second.ToString() != "3")
+        throw new Exception("rootrem3");
+    var rr3 = new BigInt("-30").RootRem(3);
+    if (rr3.First.ToString() != "-3" || rr3.Second.ToString() != "-3")
+        throw new Exception("rootrem-3");
+    var rr4 = new BigInt("-27").RootRem(3);
+    if (rr4.First.ToString() != "-3" || rr4.Second.ToString() != "0")
+        throw new Exception("rootrem--3");
+
+    // SqrtRem: named tuple (First, Second); perfect square at 2^64
+    var sr = new BigInt("27").SqrtRem();
+    if (sr.First.ToString() != "5" || sr.Second.ToString() != "2")
+        throw new Exception("sqrtrem27");
+    var sr2 = new BigInt("18446744073709551616").SqrtRem();
+    if (sr2.First.ToString() != "4294967296" || sr2.Second.ToString() != "0")
+        throw new Exception("sqrtrem2^64");
+
+    // immutability: every operation leaves the receiver untouched
+    var imm = new BigInt("7");
+    imm.Add(b3);
+    imm.Subtract(b3);
+    imm.Multiply(b3);
+    imm.Negate();
+    imm.Square();
+    imm.Not();
+    imm.ShiftLeft(3);
+    imm.ShiftRight(1);
+    imm.DivRem(b3);
+    imm.SqrtRem();
+    if (imm.ToString() != "7") throw new Exception("immutability");
+
+    var huge = new BigInt(2).Pow(10000);
+    if ((huge << 1).ToString() != (BigInteger.One << 10001).ToString())
+        throw new Exception("large shift");
+    var zero = new BigInt("-000");
+    if (zero != new BigInt(0) || zero.GetHashCode() != new BigInt(0).GetHashCode()
+        || new BigInt("-0007") != -a7) throw new Exception("canonical form");
+    if (-a7 / b3 != -b3 || -a7 % b3 != new BigInt(2) || a7 + b3 != b10 ||
+        a7 * b3 - a7 != new BigInt(14) || ~(a7 & b3) != new BigInt(-4) ||
+        (a7 ^ b3) != new BigInt(4) || (a7 | b3) != a7 || (-a7 >> 1) != new BigInt(-4) ||
+        a7 <= b3 || a7 >= b10 || a7 < b3 || b3 > a7) throw new Exception("operators");
+    try { _ = new BigInt("+1"); throw new Exception("invalid input"); }
+    catch (FormatException) {}
+    try { a7.Pow(10001); throw new Exception("exponent limit"); }
+    catch (ArithmeticException) {}
+    try { _ = a7 / zero; throw new Exception("zero divisor"); }
+    catch (DivideByZeroException) {}
+}
 Console.WriteLine("C# OK");

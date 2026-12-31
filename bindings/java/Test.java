@@ -1,3 +1,4 @@
+import org.razryad.BigInt;
 import org.razryad.Razryad;
 import org.razryad.Razryad.Op;
 
@@ -313,6 +314,189 @@ class Test {
             }
         }
 
+        {
+            final BigInt a7 = new BigInt("7");
+            final BigInt b3 = new BigInt("3");
+            final BigInt b10 = new BigInt("10");
+
+            // long and string constructors
+            if (!new BigInt(45L).toString().equals("45")
+                    || !new BigInt(-45L).toString().equals("-45"))
+                throw new AssertionError("ctor long");
+
+            // add / subtract / multiply, sign combinations
+            if (!a7.add(b3).toString().equals("10")) throw new AssertionError("add");
+            if (!new BigInt("-7").add(new BigInt("-3")).toString().equals("-10"))
+                throw new AssertionError("add--");
+            if (!a7.subtract(b3).toString().equals("4")) throw new AssertionError("sub");
+            if (!new BigInt("-9223372036854775808").subtract(new BigInt(1))
+                    .toString().equals("-9223372036854775809"))
+                throw new AssertionError("sub-");
+            if (!new BigInt("-7").multiply(b3).toString().equals("-21"))
+                throw new AssertionError("mul");
+            if (!new BigInt("-4294967296").multiply(new BigInt("-4294967296"))
+                    .toString().equals("18446744073709551616"))
+                throw new AssertionError("mul--");
+
+            // gcd / lcm (always nonnegative results)
+            if (!new BigInt("-84").gcd(new BigInt("30")).toString().equals("6"))
+                throw new AssertionError("gcd");
+            if (!new BigInt("0").gcd(new BigInt("5")).toString().equals("5"))
+                throw new AssertionError("gcd0");
+            if (!new BigInt("-4").lcm(new BigInt("6")).toString().equals("12"))
+                throw new AssertionError("lcm");
+            if (!new BigInt("0").lcm(new BigInt("5")).toString().equals("0"))
+                throw new AssertionError("lcm0");
+
+            // and / or / xor: two's complement with infinite sign extension
+            if (!new BigInt("12").and(b10).toString().equals("8"))
+                throw new AssertionError("and");
+            if (!new BigInt("-1").and(new BigInt("5")).toString().equals("5"))
+                throw new AssertionError("and-");
+            if (!new BigInt("12").or(b10).toString().equals("14"))
+                throw new AssertionError("or");
+            if (!new BigInt("-1").or(new BigInt("5")).toString().equals("-1"))
+                throw new AssertionError("or-");
+            if (!new BigInt("12").xor(b10).toString().equals("6"))
+                throw new AssertionError("xor");
+            if (!new BigInt("-1").xor(new BigInt("5")).toString().equals("-6"))
+                throw new AssertionError("xor-");
+
+            // negate / square / not
+            if (!a7.negate().toString().equals("-7")) throw new AssertionError("neg");
+            if (!new BigInt("-7").negate().toString().equals("7"))
+                throw new AssertionError("neg-");
+            if (!new BigInt("0").negate().toString().equals("0"))
+                throw new AssertionError("neg0");
+            if (!new BigInt("-7").square().toString().equals("49"))
+                throw new AssertionError("square");
+            if (!new BigInt("-4294967295").square()
+                    .toString().equals("18446744065119617025"))
+                throw new AssertionError("square-");
+            if (!new BigInt("0").not().toString().equals("-1"))
+                throw new AssertionError("not0");
+            if (!new BigInt("7").not().toString().equals("-8"))
+                throw new AssertionError("not7");
+            if (!new BigInt("-1").not().toString().equals("0"))
+                throw new AssertionError("not-");
+
+            // factorial / fibonacci (argument is the receiver value)
+            if (!new BigInt("0").factorial().toString().equals("1"))
+                throw new AssertionError("fact0");
+            if (!new BigInt("5").factorial().toString().equals("120"))
+                throw new AssertionError("fact5");
+            if (!new BigInt("20").factorial()
+                    .toString().equals("2432902008176640000"))
+                throw new AssertionError("fact20");
+            if (!new BigInt("0").fibonacci().toString().equals("0"))
+                throw new AssertionError("fib0");
+            if (!new BigInt("10").fibonacci().toString().equals("55"))
+                throw new AssertionError("fib10");
+            if (!new BigInt("100").fibonacci()
+                    .toString().equals("354224848179261915075"))
+                throw new AssertionError("fib100");
+
+            // shiftLeft / shiftRight (right is floor, sign-round-down)
+            if (!new BigInt("5").shiftLeft(3).toString().equals("40"))
+                throw new AssertionError("shl");
+            if (!new BigInt("-1").shiftLeft(5).toString().equals("-32"))
+                throw new AssertionError("shl-");
+            if (!new BigInt("-8").shiftRight(1).toString().equals("-4"))
+                throw new AssertionError("shr-");
+            if (!new BigInt("-7").shiftRight(1).toString().equals("-4"))
+                throw new AssertionError("shr--");
+            if (!new BigInt("7").shiftRight(1).toString().equals("3"))
+                throw new AssertionError("shr+");
+
+            // pow / binomial
+            if (!new BigInt("2").pow(10).toString().equals("1024"))
+                throw new AssertionError("pow");
+            if (!new BigInt("-2").pow(3).toString().equals("-8"))
+                throw new AssertionError("pow-");
+            if (!new BigInt("5").pow(0).toString().equals("1"))
+                throw new AssertionError("pow0");
+            if (!new BigInt("5").binomial(2).toString().equals("10"))
+                throw new AssertionError("binom");
+            if (!new BigInt("52").binomial(5).toString().equals("2598960"))
+                throw new AssertionError("binom52");
+            if (!new BigInt("100").binomial(50)
+                    .toString().equals("100891344545564193334812497256"))
+                throw new AssertionError("binom100");
+            if (!new BigInt("3").binomial(5).toString().equals("0"))
+                throw new AssertionError("binom k>n");
+
+            // compareTo
+            if (a7.compareTo(b3) <= 0 || b3.compareTo(a7) >= 0
+                    || a7.compareTo(new BigInt("7")) != 0)
+                throw new AssertionError("cmp");
+            if (new BigInt("-1").compareTo(new BigInt("1")) >= 0)
+                throw new AssertionError("cmp-");
+
+            // divRem: Euclidean pair (first, second), r >= 0 always
+            if (!a7.divRem(b3).first.toString().equals("2")
+                    || !a7.divRem(b3).second.toString().equals("1"))
+                throw new AssertionError("divrem++");
+            if (!new BigInt("-7").divRem(new BigInt("-3")).first.toString().equals("3")
+                    || !new BigInt("-7").divRem(new BigInt("-3")).second.toString().equals("2"))
+                throw new AssertionError("divrem--");
+            if (!new BigInt("-7").divRem(b3).first.toString().equals("-3")
+                    || !new BigInt("-7").divRem(b3).second.toString().equals("2"))
+                throw new AssertionError("divrem-+");
+            if (!a7.divRem(new BigInt("-3")).first.toString().equals("-2")
+                    || !a7.divRem(new BigInt("-3")).second.toString().equals("1"))
+                throw new AssertionError("divrem+-");
+
+            // rootRem: pair (first, second); negative odd-degree cases
+            if (!new BigInt("27").rootRem(2).first.toString().equals("5")
+                    || !new BigInt("27").rootRem(2).second.toString().equals("2"))
+                throw new AssertionError("rootrem2");
+            if (!new BigInt("30").rootRem(3).first.toString().equals("3")
+                    || !new BigInt("30").rootRem(3).second.toString().equals("3"))
+                throw new AssertionError("rootrem3");
+            if (!new BigInt("-30").rootRem(3).first.toString().equals("-3")
+                    || !new BigInt("-30").rootRem(3).second.toString().equals("-3"))
+                throw new AssertionError("rootrem-3");
+            if (!new BigInt("-27").rootRem(3).first.toString().equals("-3")
+                    || !new BigInt("-27").rootRem(3).second.toString().equals("0"))
+                throw new AssertionError("rootrem--3");
+
+            // sqrtRem: pair (first, second); perfect square at 2^64
+            if (!new BigInt("27").sqrtRem().first.toString().equals("5")
+                    || !new BigInt("27").sqrtRem().second.toString().equals("2"))
+                throw new AssertionError("sqrtrem27");
+            if (!new BigInt("18446744073709551616").sqrtRem().first.toString().equals("4294967296")
+                    || !new BigInt("18446744073709551616").sqrtRem().second.toString().equals("0"))
+                throw new AssertionError("sqrtrem2^64");
+
+            // immutability: every operation leaves the receiver untouched
+            BigInt imm = new BigInt("7");
+            imm.add(b3);
+            imm.subtract(b3);
+            imm.multiply(b3);
+            imm.negate();
+            imm.square();
+            imm.not();
+            imm.shiftLeft(3);
+            imm.shiftRight(1);
+            imm.divRem(b3);
+            imm.sqrtRem();
+            if (!imm.toString().equals("7"))
+                throw new AssertionError("immutability");
+
+            BigInt huge = new BigInt(2).pow(10000);
+            if (!huge.shiftLeft(1).toString().equals(BigInteger.ONE.shiftLeft(10001).toString()))
+                throw new AssertionError("large shift");
+            BigInt zero = new BigInt("-000");
+            if (!zero.equals(new BigInt(0)) || zero.hashCode()!=new BigInt(0).hashCode()
+                    || !new BigInt("-0007").equals(new BigInt(-7)))
+                throw new AssertionError("canonical form");
+            try { new BigInt("+1"); throw new AssertionError("invalid input"); }
+            catch (NumberFormatException expected) {}
+            try { a7.pow(10001); throw new AssertionError("exponent limit"); }
+            catch (ArithmeticException expected) {}
+            try { a7.divRem(zero); throw new AssertionError("zero divisor"); }
+            catch (ArithmeticException expected) {}
+        }
         System.out.println("Java OK");
     }
 }

@@ -14,6 +14,8 @@
 
 В 0.2.0 исправлено время жизни объектов Python. [Состав поставки и проверки](docs/release.ru.md).
 
+В main готовится 0.3.0: объектные [Java BigInt](bindings/java/BigInt.java) и [C# BigInt](bindings/csharp/BigInt.cs). Они не входят в архивы 0.2.0.
+
 ## Быстрый старт
 
 Скачайте архив для своей системы, проверьте SHA-256 по файлу SHA256SUMS.txt
