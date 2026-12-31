@@ -38,7 +38,11 @@ def main():
         parser.error("duplicate driver")
     deadline=args.until.timestamp() if args.until else float("inf")
     total=Counter()
-    with args.log.open("x", encoding="ascii") as log:
+    try:
+        log_file = args.log.open("x", encoding="ascii")
+    except FileExistsError:
+        parser.error(f"log already exists: {args.log}; choose a new path")
+    with log_file as log:
         for seed in range(args.seed,args.seed+args.batches):
             if time.time()+30>=deadline:
                 break
