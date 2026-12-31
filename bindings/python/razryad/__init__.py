@@ -1,6 +1,7 @@
 """Immutable integers. Set RAZRYAD_LIBRARY before import to select a provider."""
 import ctypes as c
 import os
+import sys
 from pathlib import Path
 from weakref import finalize
 
@@ -31,6 +32,20 @@ try:
     _to_bytes = _bind("to_bytes", c.c_int32, _P, _P, c.c_size_t, c.POINTER(c.c_size_t))
 except AttributeError:
     _from_bytes = _to_bytes = None
+
+
+try:
+    _decode = _bind("decode", c.c_int32, c.c_uint32, c.c_char_p, c.c_size_t, _slot)
+    _encode = _bind("encode", c.c_int32, _P, c.c_uint32, c.c_size_t,
+                    _P, c.c_size_t, c.POINTER(c.c_size_t))
+except AttributeError:
+    _decode = _encode = None
+
+
+def _mode(byteorder, signed):
+    if byteorder not in ("big", "little"):
+        raise ValueError("expected big or little")
+    return (2 if signed else 0) + (byteorder == "little")
 
 
 def _check(status):
@@ -96,6 +111,49 @@ class BigInt:
         buf = c.create_string_buffer(size.value)
         _check(_to_bytes(self._ptr, buf, size.value, c.byref(size)))
         return buf.raw
+
+    @classmethod
+    def _decode(cls, data, mode):
+        if _decode is None:
+            raise NotImplementedError("extended codec unavailable")
+        ptr = _P()
+        _check(_decode(mode, data, len(data), c.byref(ptr)))
+        return cls._own(ptr)
+
+    def _encode(self, mode, width):
+        if _encode is None:
+            raise NotImplementedError("extended codec unavailable")
+        size = c.c_size_t()
+        rc = _encode(self._ptr, mode, width, None, 0, c.byref(size))
+        if rc == 2:
+            raise OverflowError("integer does not fit encoding")
+        _check(rc)
+        buf = c.create_string_buffer(size.value)
+        _check(_encode(self._ptr, mode, width, buf, size.value, c.byref(size)))
+        return buf.raw
+
+    @classmethod
+    def from_raw(cls, data, byteorder="big", signed=False):
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise TypeError("expected bytes, bytearray or memoryview")
+        return cls._decode(bytes(data), _mode(byteorder, signed))
+
+    def to_raw(self, length=None, byteorder="big", signed=False):
+        if length is not None:
+            if not isinstance(length, int):
+                raise TypeError("length must be an integer")
+            if not 0 < length <= sys.maxsize:
+                raise ValueError("invalid length")
+        return self._encode(_mode(byteorder, signed), length or 0)
+
+    @classmethod
+    def from_hex(cls, text):
+        if not isinstance(text, str):
+            raise TypeError("expected str")
+        return cls._decode(text.encode("ascii"), 4)
+
+    def to_hex(self):
+        return self._encode(4, 0).decode("ascii")
 
     def __int__(self):
         if _to_bytes is None:

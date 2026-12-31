@@ -120,6 +120,46 @@ RZ_API int32_t razryad_v1_to_bytes(const rz_int* x, uint8_t* buf, size_t cap, si
     return RZ_OK;
 }
 
+RZ_API int32_t razryad_v1_decode(uint32_t mode, const uint8_t* data, size_t len, rz_int** out)
+{
+    if (!data || !out || !len || len > PTRDIFF_MAX || mode > RZ_HEX) return RZ_INVALID;
+    try {
+        auto x = mode == RZ_HEX
+            ? BigInt::from_hex(std::string(reinterpret_cast<const char*>(data), len))
+            : BigInt::from_raw(data, len, BigInt::Encoding(mode));
+        if (!x) return RZ_INVALID;
+        *out = handle(std::move(*x)).release();
+        return RZ_OK;
+    } catch (...) { return RZ_INTERNAL; }
+}
+
+RZ_API int32_t razryad_v1_encode(const rz_int* x, uint32_t mode, size_t width,
+                                uint8_t* buf, size_t cap, size_t* len)
+{
+    if (!x || !len || (!buf && cap) || mode > RZ_HEX || width > PTRDIFF_MAX ||
+        (mode == RZ_HEX && width)) return RZ_INVALID;
+    try {
+        std::vector<uint8_t> bytes;
+        if (mode == RZ_HEX) {
+            auto s = x->value.to_hex();
+            bytes.assign(s.begin(), s.end());
+        } else {
+            auto raw = x->value.to_raw(BigInt::Encoding(mode));
+            if (!raw) return RZ_DOMAIN;
+            bytes = std::move(*raw);
+        }
+        if (width && width < bytes.size()) return RZ_DOMAIN;
+        *len = width ? width : bytes.size();
+        if (!buf) return RZ_OK;
+        if (cap < *len) return RZ_BUFFER;
+        const size_t pad = *len - bytes.size();
+        const bool little = mode & 1;
+        std::fill_n(buf + (little ? bytes.size() : 0), pad, x->value.sign() < 0 ? 255 : 0);
+        std::copy(bytes.begin(), bytes.end(), buf + (little ? 0 : pad));
+        return RZ_OK;
+    } catch (...) { return RZ_INTERNAL; }
+}
+
 RZ_API void razryad_v1_release(rz_int* x)
 {
     delete x; // NULL allowed

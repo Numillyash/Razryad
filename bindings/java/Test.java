@@ -563,6 +563,26 @@ class Test {
             try { BigInt.fromBytes(bad).close(); throw new AssertionError("invalid bytes"); }
             catch (NumberFormatException expected) {}
         }
+        for (int k = 0; k <= 256; k++) {
+            for (int sign : new int[]{-1, 1}) {
+                BigInteger v = BigInteger.ONE.shiftLeft(k).multiply(BigInteger.valueOf(sign));
+                byte[] be = v.toByteArray();
+                byte[] le = new byte[be.length + 2];
+                Arrays.fill(le, (byte)(sign < 0 ? -1 : 0));
+                for (int i=0; i<be.length; i++) le[i] = be[be.length-1-i];
+                try (BigInt x = BigInt.fromHex(v.toString(16));
+                     BigInt y = BigInt.fromRaw(le, java.nio.ByteOrder.LITTLE_ENDIAN, true)) {
+                    if (!x.equals(y) || !x.toHex().equals(v.toString(16))
+                            || !Arrays.equals(be, x.toRaw(java.nio.ByteOrder.BIG_ENDIAN,true,0))
+                            || !Arrays.equals(le, x.toRaw(java.nio.ByteOrder.LITTLE_ENDIAN,true,le.length)))
+                        throw new AssertionError("raw " + k);
+                }
+            }
+        }
+        try (BigInt x = BigInt.fromHex("0X080")) {
+            try { x.toRaw(java.nio.ByteOrder.BIG_ENDIAN,true,1); throw new AssertionError(); }
+            catch (ArithmeticException expected) {}
+        }
         System.out.println("Java OK");
     }
 }

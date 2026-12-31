@@ -14,6 +14,14 @@ use std::fmt;
 
 use std::str::FromStr;
 
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum Encoding {
+    UnsignedBE,
+    UnsignedLE,
+    SignedBE,
+    SignedLE,
+}
+
 /// Error type for decimal parsing failures.
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub struct ParseError;
@@ -375,6 +383,103 @@ impl BigInt {
         let mut out = vec![0; self.byte_len()];
         self.write_bytes(&mut out).expect("exact size");
         out
+    }
+
+    pub fn from_raw(data: &[u8], mode: Encoding) -> Option<Self> {
+        use Encoding::*;
+        let mut bytes = data.to_vec();
+        if matches!(mode, UnsignedLE | SignedLE) {
+            bytes.reverse();
+        }
+        let negative = matches!(mode, SignedLE | SignedBE) && *bytes.first()? >= 128;
+        if bytes.is_empty() {
+            return None;
+        }
+        if negative {
+            Self::complement(&mut bytes);
+        }
+        match bytes.iter().position(|&b| b != 0) {
+            None => Some(Self::zero()),
+            Some(first) => {
+                let mut frame = vec![if negative { 255 } else { 1 }];
+                frame.extend_from_slice(&bytes[first..]);
+                Self::from_bytes(&frame)
+            }
+        }
+    }
+
+    fn complement(bytes: &mut [u8]) {
+        let mut carry = true;
+        for b in bytes.iter_mut().rev() {
+            (*b, carry) = (!*b).overflowing_add(carry as u8);
+        }
+    }
+
+    /// None selects minimal length, Some(n) exactly n bytes without truncation.
+    pub fn to_raw(&self, mode: Encoding, width: Option<usize>) -> Option<Vec<u8>> {
+        use Encoding::*;
+        let signed = matches!(mode, SignedBE | SignedLE);
+        let negative = self.sign < 0;
+        if negative && !signed {
+            return None;
+        }
+        let mut bytes = self.to_bytes();
+        bytes.remove(0);
+        if negative {
+            Self::complement(&mut bytes);
+        }
+        let pad = if negative { 255 } else { 0 };
+        let extend = bytes.is_empty() || (signed && (bytes[0] >= 128) != negative);
+        let min = bytes.len() + usize::from(extend);
+        let len = width.unwrap_or(min);
+        if len < min {
+            return None;
+        }
+        bytes.reverse();
+        bytes.try_reserve_exact(len - bytes.len()).ok()?;
+        bytes.resize(len, pad);
+        if matches!(mode, UnsignedBE | SignedBE) {
+            bytes.reverse();
+        }
+        Some(bytes)
+    }
+
+    pub fn from_hex(text: &str) -> Option<Self> {
+        let digits = text.strip_prefix('-').unwrap_or(text);
+        let digits = digits
+            .strip_prefix("0x")
+            .or_else(|| digits.strip_prefix("0X"))
+            .unwrap_or(digits);
+        if digits.is_empty() || !digits.bytes().all(|c| c.is_ascii_hexdigit()) {
+            return None;
+        }
+        let mut bytes = Vec::new();
+        for pair in digits.as_bytes().rchunks(2) {
+            bytes.push(u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?);
+        }
+        let mut x = Self::from_raw(&bytes, Encoding::UnsignedLE)?;
+        if text.starts_with('-') && !x.is_zero() {
+            x.sign = -1;
+        }
+        Some(x)
+    }
+
+    pub fn to_hex(&self) -> String {
+        if self.is_zero() {
+            return String::from("0");
+        }
+        let bytes = self.to_bytes();
+        let mut text = String::new();
+        if self.sign < 0 {
+            text.push('-');
+        }
+        for (i, &b) in bytes[1..].iter().enumerate() {
+            if i != 0 || b >= 16 {
+                text.push(b"0123456789abcdef"[(b >> 4) as usize] as char);
+            }
+            text.push(b"0123456789abcdef"[(b & 15) as usize] as char);
+        }
+        text
     }
 
     pub fn sign(&self) -> i8 {

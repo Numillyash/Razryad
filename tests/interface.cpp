@@ -9,6 +9,15 @@ template<class F> void expect_domain(F f) {
 }
 
 int main() {
+    using E = BigInt::Encoding;
+    auto raw = BigInt::from_hex("-0X0081").value();
+    assert(raw.to_hex() == "-81");
+    assert(!raw.to_raw(E::UnsignedBE) && !raw.to_raw(E::SignedBE,1));
+    const std::vector<std::uint8_t> le = {127,255,255,255};
+    assert(raw.to_raw(E::SignedLE,4).value() == le);
+    assert(BigInt::from_raw(le.data(),le.size(),E::SignedLE).value() == raw);
+    assert(!BigInt::from_hex("+1") && !BigInt::from_hex("0x"));
+    assert(BigInt::from_hex("-00")->to_hex() == "0");
     for (auto text : {"0", "-1", "256", "-18446744073709551616"}) {
         const auto v = BigInt::parse(text).value();
         auto bytes = v.to_bytes();

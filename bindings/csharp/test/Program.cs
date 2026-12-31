@@ -520,4 +520,21 @@ foreach (byte[] bad in new byte[][] { [], [0,0], [1], [255,0], [1,0,1], [2,3] })
     try { BigInt.FromBytes(bad).Dispose(); throw new Exception("invalid bytes"); }
     catch (FormatException) {}
 }
+for (int k=0; k<=256; ++k) {
+    foreach (int sign in new[] {-1,1}) {
+        var v = new BigInteger(sign) << k;
+        byte[] minimal = v.ToByteArray();
+        byte[] padded = minimal.Concat(new byte[] {sign < 0 ? (byte)255 : (byte)0}).ToArray();
+        using var x = BigInt.FromRaw(padded, littleEndian:true, signed:true);
+        using var y = BigInt.FromHex(x.ToHex());
+        if (x != y || x.ToString() != v.ToString()
+            || !x.ToRaw(signed:true).SequenceEqual(v.ToByteArray(isBigEndian:true))
+            || !x.ToRaw(padded.Length,true,true).SequenceEqual(padded))
+            throw new Exception("raw " + k);
+    }
+}
+using (var boundary = BigInt.FromHex("0x80")) {
+    try { boundary.ToRaw(1,signed:true); throw new Exception("truncation"); }
+    catch (OverflowException) {}
+}
 Console.WriteLine("C# OK");

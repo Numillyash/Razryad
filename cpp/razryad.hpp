@@ -545,6 +545,92 @@ public:
         return out;
     }
 
+    enum class Encoding { UnsignedBE, UnsignedLE, SignedBE, SignedLE };
+
+    static std::optional<BigInt> from_raw(const std::uint8_t* src, size_t len, Encoding mode)
+    {
+        if (!src || !len || len > PTRDIFF_MAX || unsigned(mode) > 3) return std::nullopt;
+        const bool little = unsigned(mode) & 1;
+        const bool neg = (unsigned(mode) & 2) && (src[little ? len-1 : 0] & 128);
+        std::vector<std::uint8_t> bytes(len+1);
+        unsigned carry = neg;
+        for (size_t i = 0; i < len; ++i) {
+            unsigned x = src[little ? i : len-1-i];
+            if (neg) x = (x ^ 255) + carry;
+            bytes[len-i] = std::uint8_t(x);
+            carry = x >> 8;
+        }
+        size_t first = 1;
+        while (first <= len && !bytes[first]) ++first;
+        if (first > len) return BigInt();
+        bytes[--first] = neg ? 255 : 1;
+        return from_bytes(bytes.data()+first, bytes.size()-first);
+    }
+
+    std::optional<std::vector<std::uint8_t>> to_raw(Encoding mode, size_t width = 0) const
+    {
+        const bool neg = sign_ < 0;
+        const bool signed_mode = unsigned(mode) & 2;
+        if (unsigned(mode) > 3 || (neg && !signed_mode)) return std::nullopt;
+        auto bytes = to_bytes();
+        const auto pad = std::uint8_t(neg ? 255 : 0);
+        bytes[0] = pad;
+        if (neg) {
+            unsigned carry = 1;
+            for (size_t i = bytes.size(); --i;) {
+                const unsigned x = (bytes[i] ^ 255) + carry;
+                bytes[i] = std::uint8_t(x);
+                carry = x >> 8;
+            }
+        }
+        // Keep the extension byte only when the high bit would flip the sign.
+        if (bytes.size() > 1 && (!signed_mode || bool(bytes[1] & 128) == neg))
+            bytes.erase(bytes.begin());
+        if (width && (width < bytes.size() || width > bytes.max_size())) return std::nullopt;
+        if (width > bytes.size()) bytes.insert(bytes.begin(), width-bytes.size(), pad);
+        if (unsigned(mode) & 1) std::reverse(bytes.begin(), bytes.end());
+        return bytes;
+    }
+
+    static std::optional<BigInt> from_hex(const std::string& text)
+    {
+        const bool neg = !text.empty() && text[0] == '-';
+        size_t i = neg ? 1 : 0;
+        if (text.compare(i,2,"0x")==0 || text.compare(i,2,"0X")==0) i += 2;
+        if (i == text.size()) return std::nullopt;
+        std::vector<std::uint8_t> bytes;
+        unsigned value = 0;
+        for (; i < text.size(); ++i) {
+            const char c = text[i];
+            unsigned digit;
+            if ('0' <= c && c <= '9') digit = c-'0';
+            else if ('a' <= c && c <= 'f') digit = c-'a'+10;
+            else if ('A' <= c && c <= 'F') digit = c-'A'+10;
+            else return std::nullopt;
+            value = (value << 4) | digit;
+            if ((text.size()-i) & 1) {
+                bytes.push_back(std::uint8_t(value));
+                value = 0;
+            }
+        }
+        auto x = from_raw(bytes.data(), bytes.size(), Encoding::UnsignedBE);
+        if (neg && x && !x->is_zero()) x->sign_ = -1;
+        return x;
+    }
+
+    std::string to_hex() const
+    {
+        if (is_zero()) return "0";
+        const char* digits = "0123456789abcdef";
+        auto bytes = to_bytes();
+        std::string result = sign_ < 0 ? "-" : "";
+        for (size_t i = 1; i < bytes.size(); ++i) {
+            if (i > 1 || bytes[i] >= 16) result += digits[bytes[i] >> 4];
+            result += digits[bytes[i] & 15];
+        }
+        return result;
+    }
+
     int sign() const { return sign_; }
     const BigUint& magnitude() const { return mag_; }
     bool is_zero() const { return mag_.is_zero(); }

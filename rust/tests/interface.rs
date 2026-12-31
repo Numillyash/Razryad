@@ -31,3 +31,18 @@ fn binary_buffers() {
         assert_eq!(bytes, saved);
     }
 }
+
+#[test]
+fn raw_formats() {
+    use razryad::Encoding::*;
+    let x = BigInt::from_hex("-0X0081").unwrap();
+    let le = [127, 255, 255, 255];
+    assert_eq!(x.to_hex(), "-81");
+    assert!(x.to_raw(UnsignedBE, None).is_none());
+    assert!(x.to_raw(SignedBE, Some(1)).is_none());
+    assert_eq!(x.to_raw(SignedLE, Some(4)).unwrap(), le);
+    assert!(BigInt::from_raw(&le, SignedLE).unwrap() == x);
+    assert!(BigInt::from_hex("+1").is_none());
+    assert!(BigInt::from_hex("0x").is_none());
+    assert_eq!(BigInt::from_hex("-00").unwrap().to_hex(), "0");
+}

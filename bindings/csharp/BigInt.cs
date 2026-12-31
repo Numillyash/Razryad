@@ -42,6 +42,34 @@ public sealed class BigInt : IComparable<BigInt>, IEquatable<BigInt>, IDisposabl
         Integers.Check(Integers.ToBytes(owner, data, size, out _));
         return data;
     }
+    private static uint Mode(bool littleEndian, bool signed) =>
+        (littleEndian ? 1u : 0u) | (signed ? 2u : 0u);
+
+    public static BigInt FromRaw(byte[] data, bool littleEndian=false, bool signed=false) =>
+        Decode(data, Mode(littleEndian, signed));
+    public static BigInt FromHex(string text) => Decode(System.Text.Encoding.ASCII.GetBytes(text), 4);
+    public string ToHex() => System.Text.Encoding.ASCII.GetString(Encode(4, 0));
+    public byte[] ToRaw(int width=0, bool littleEndian=false, bool signed=false) =>
+        Encode(Mode(littleEndian, signed), width);
+
+    private static BigInt Decode(byte[] data, uint mode) {
+        ArgumentNullException.ThrowIfNull(data);
+        var result = new BigInt();
+        var status = Integers.Decode(mode, data, (nuint)data.Length, out var ptr);
+        if (status == 1) throw new FormatException("Invalid integer encoding");
+        Integers.Check(status);
+        result.owner.Adopt(ptr);
+        return result;
+    }
+    private byte[] Encode(uint mode, int width) {
+        ArgumentOutOfRangeException.ThrowIfNegative(width);
+        int status = Integers.Encode(owner, mode, (nuint)width, null, 0, out var size);
+        if (status == 2) throw new OverflowException("Integer does not fit encoding");
+        Integers.Check(status);
+        var data = new byte[checked((int)size)];
+        Integers.Check(Integers.Encode(owner, mode, (nuint)width, data, size, out _));
+        return data;
+    }
     public void Dispose() => owner.Dispose();
 
     // Pin both inputs for the complete call, even if Dispose races with it.

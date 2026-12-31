@@ -34,6 +34,12 @@ public static class Integers {
     [DllImport(Lib, EntryPoint="razryad_v1_to_bytes", CallingConvention=CallingConvention.Cdecl)]
     internal static extern int ToBytes(SafeHandle value, [Out] byte[]? data, nuint cap, out nuint len);
 
+    [DllImport(Lib, EntryPoint="razryad_v1_decode", CallingConvention=CallingConvention.Cdecl)]
+    internal static extern int Decode(uint mode, byte[] data, nuint len, out IntPtr value);
+    [DllImport(Lib, EntryPoint="razryad_v1_encode", CallingConvention=CallingConvention.Cdecl)]
+    internal static extern int Encode(SafeHandle value, uint mode, nuint width,
+                                      [Out] byte[]? data, nuint cap, out nuint len);
+
     internal static void Check(int status) {
         if (status == 3) throw new DivideByZeroException();
         if (status != 0) throw new ArithmeticException($"Razryad status {status}");

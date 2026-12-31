@@ -85,6 +85,91 @@ pub unsafe extern "C" fn razryad_v1_to_bytes(
     })
 }
 
+fn encoding(mode: u32) -> Result<razryad::Encoding, i32> {
+    use razryad::Encoding::*;
+    [UnsignedBE, UnsignedLE, SignedBE, SignedLE]
+        .get(mode as usize)
+        .copied()
+        .ok_or(INVALID)
+}
+
+/// # Safety
+/// data is readable for len bytes; out is a writable slot.
+#[no_mangle]
+pub unsafe extern "C" fn razryad_v1_decode(
+    mode: u32,
+    data: *const u8,
+    len: usize,
+    out: *mut *mut N,
+) -> i32 {
+    guard(|| {
+        if data.is_null() || out.is_null() || len == 0 || len > isize::MAX as usize {
+            return Err(INVALID);
+        }
+        let data = slice::from_raw_parts(data, len);
+        let x = if mode == 4 {
+            N::from_hex(str::from_utf8(data).map_err(|_| INVALID)?)
+        } else {
+            N::from_raw(data, encoding(mode)?)
+        }
+        .ok_or(INVALID)?;
+        out.write(Box::into_raw(Box::new(x)));
+        Ok(())
+    })
+}
+
+/// # Safety
+/// x is live; buf and len are disjoint writable output regions.
+#[no_mangle]
+pub unsafe extern "C" fn razryad_v1_encode(
+    x: *const N,
+    mode: u32,
+    width: usize,
+    buf: *mut u8,
+    cap: usize,
+    len: *mut usize,
+) -> i32 {
+    guard(|| {
+        if len.is_null()
+            || (buf.is_null() && cap != 0)
+            || width > isize::MAX as usize
+            || (mode == 4 && width != 0)
+        {
+            return Err(INVALID);
+        }
+        let x = x.as_ref().ok_or(INVALID)?;
+        let bytes = if mode == 4 {
+            x.to_hex().into_bytes()
+        } else {
+            x.to_raw(encoding(mode)?, None).ok_or(DOMAIN)?
+        };
+        if width != 0 && width < bytes.len() {
+            return Err(DOMAIN);
+        }
+        let size = width.max(bytes.len());
+        len.write(size);
+        if buf.is_null() {
+            return Ok(());
+        }
+        if cap < size {
+            return Err(BUFFER);
+        }
+        let pad = size - bytes.len();
+        let little = mode & 1 != 0;
+        ptr::write_bytes(
+            buf.add(if little { bytes.len() } else { 0 }),
+            if x.sign() < 0 { 255 } else { 0 },
+            pad,
+        );
+        ptr::copy_nonoverlapping(
+            bytes.as_ptr(),
+            buf.add(if little { 0 } else { pad }),
+            bytes.len(),
+        );
+        Ok(())
+    })
+}
+
 /// # Safety
 /// x is null or an exclusively owned live handle from this provider.
 #[no_mangle]

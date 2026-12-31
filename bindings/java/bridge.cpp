@@ -106,8 +106,8 @@ extern "C" JNIEXPORT void JNICALL Java_org_razryad_BigInt_applyNative(
     }
 }
 
-extern "C" JNIEXPORT jlong JNICALL Java_org_razryad_BigInt_importNative(
-        JNIEnv* env, jclass, jbyteArray data) {
+extern "C" JNIEXPORT jlong JNICALL Java_org_razryad_BigInt_decodeNative(
+        JNIEnv* env, jclass, jbyteArray data, jint mode) {
     if (razryad_v1_version() != 1) {
         fail(env, "ABI mismatch");
         return 0;
@@ -120,22 +120,28 @@ extern "C" JNIEXPORT jlong JNICALL Java_org_razryad_BigInt_importNative(
     auto bytes = env->GetByteArrayElements(data, nullptr);
     if (!bytes) return 0;
     rz_int* value = nullptr;
-    const auto rc = razryad_v1_from_bytes(reinterpret_cast<const uint8_t*>(bytes), n, &value);
+    auto src = reinterpret_cast<const uint8_t*>(bytes);
+    const auto rc = mode == -1 ? razryad_v1_from_bytes(src, n, &value)
+                               : razryad_v1_decode(mode, src, n, &value);
     env->ReleaseByteArrayElements(data, bytes, JNI_ABORT);
     if (rc == RZ_INVALID) fail(env, "Invalid Razryad binary integer", "java/lang/NumberFormatException");
     else if (rc != RZ_OK) fail(env, "Binary import failed");
     return reinterpret_cast<jlong>(value);
 }
 
-extern "C" JNIEXPORT jbyteArray JNICALL Java_org_razryad_BigInt_exportNative(
-        JNIEnv* env, jclass, jlong address) {
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_razryad_BigInt_encodeNative(
+        JNIEnv* env, jclass, jlong address, jint mode, jint width) {
     try {
         auto x = reinterpret_cast<const rz_int*>(address);
         size_t n;
-        check(razryad_v1_to_bytes(x, nullptr, 0, &n));
+        auto encode = [&](uint8_t* dst, size_t cap) {
+            check(mode == -1 ? razryad_v1_to_bytes(x, dst, cap, &n)
+                             : razryad_v1_encode(x, mode, width, dst, cap, &n));
+        };
+        encode(nullptr, 0);
         if (n > INT32_MAX) throw std::length_error("Integer too large for Java array");
         std::vector<uint8_t> bytes(n);
-        check(razryad_v1_to_bytes(x, bytes.data(), bytes.size(), &n));
+        encode(bytes.data(), bytes.size());
         auto result = env->NewByteArray(static_cast<jsize>(n));
         if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(n),
                                              reinterpret_cast<const jbyte*>(bytes.data()));

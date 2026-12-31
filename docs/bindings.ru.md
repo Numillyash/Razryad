@@ -67,6 +67,58 @@ Console.WriteLine(x); // -256
 соответственно. При передаче между поставщиками передавайте байты,
 не нативные указатели.
 
+## Обмен с внешними форматами
+
+Методы Raw кодируют **только данные**, без байта знака Разряда.
+Порядок байтов и знаковость задаёт вызывающий код. В знаковом режиме
+используется дополнительный код. Внутреннее представление BigInt не меняется.
+Пустой массив запрещён. В отличие от канонического формата, на входе
+допустимы ведущие нули и знаковое расширение. Для массива little-endian
+старший байт находится в конце.
+
+| Число | Без знака BE | Со знаком BE | Со знаком LE, 4 байта | HEX числа |
+|---:|---|---|---|---|
+| 0 | 00 | 00 | 00 00 00 00 | 0 |
+| 128 | 80 | 00 80 | 80 00 00 00 | 80 |
+| −128 | ошибка | 80 | 80 FF FF FF | -80 |
+| −129 | ошибка | FF 7F | 7F FF FF FF | -81 |
+| 256 | 01 00 | 01 00 | 00 01 00 00 | 100 |
+
+Минимальная запись всегда содержит хотя бы один байт. При фиксированной
+ширине добавляются 00 или FF со стороны старших байтов. Потеря битов
+запрещена. HEX — значение числа, а не распечатка массива. Принимаются
+необязательный минус, затем необязательный 0x или 0X и минимум одна цифра
+ASCII 0–9, a–f или A–F. Пробелы, плюс и разделители запрещены. На выходе
+нижний регистр без префикса, ведущих нулей и отрицательного нуля.
+
+| API | Импорт и экспорт |
+|---|---|
+| C++ BigInt | from_raw(ptr,len,Encoding::SignedLE), to_raw(mode,width=0); from_hex, to_hex. Отказ — пустой optional |
+| Rust BigInt | from_raw(data, Encoding::SignedLE), to_raw(mode, None или Some(n)); from_hex, to_hex. Отказ — None |
+| C | razryad_v1_decode и razryad_v1_encode: RZ_UNSIGNED_BE, RZ_UNSIGNED_LE, RZ_SIGNED_BE, RZ_SIGNED_LE, RZ_HEX |
+| Python | from_raw(data, byteorder, signed), to_raw(length, byteorder, signed); from_hex, to_hex |
+| Java | fromRaw(data, ByteOrder, signed), toRaw(ByteOrder, signed, width); fromHex, toHex |
+| C# | FromRaw(data, littleEndian, signed), ToRaw(width, littleEndian, signed); FromHex, ToHex |
+
+В C, C++, Java и C# ширина 0 означает минимальную запись, в Python и Rust —
+None. Для HEX в C укажите ширину 0, размер строки передаётся без NUL.
+В C нехватка ширины и отрицательное беззнаковое значение дают RZ_DOMAIN,
+нехватка физической ёмкости буфера — RZ_BUFFER с требуемой длиной. Ошибки
+формата дают RZ_INVALID. Для обёрток нужны нативные модули из той же сборки.
+
+```python
+from razryad import BigInt
+x = BigInt.from_hex("-0x81")
+raw = x.to_raw(4, "little", signed=True)
+assert raw.hex() == "7fffffff"
+assert BigInt.from_raw(raw, "little", signed=True).to_hex() == "-81"
+```
+
+Java BigInteger.toByteArray() совместим с режимом BIG_ENDIAN, signed=true.
+Для .NET BigInteger.ToByteArray() без аргументов нужен littleEndian=true,
+signed=true. Для сетевых полей без знака обычно нужен big-endian и явная
+ширина по спецификации конкретного протокола. Кодек не добавляет длину поля.
+
 ## Python 3.10+
 
 Установите wheel из распакованного архива подходящей платформы:

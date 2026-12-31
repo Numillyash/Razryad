@@ -751,6 +751,22 @@ int main(void)
         razryad_v1_release(v);
     }
 
+    {
+        const uint8_t bytes[] = {0x7f,0xff};
+        uint8_t buf[] = {42,42,42,42};
+        rz_int *v = NULL;
+        size_t n = 0;
+        want_status(razryad_v1_decode(RZ_SIGNED_LE,bytes,2,&v), RZ_OK, "-129");
+        want_status(razryad_v1_encode(v,RZ_UNSIGNED_LE,0,buf,4,&n),RZ_DOMAIN,"unsigned");
+        want_status(razryad_v1_encode(v,RZ_SIGNED_BE,1,buf,4,&n),RZ_DOMAIN,"truncation");
+        want_status(razryad_v1_encode(v,RZ_SIGNED_BE,4,buf,3,&n),RZ_BUFFER,"short");
+        if (n!=4 || memcmp(buf,"****",4)) fail("raw","partial write");
+        want_status(razryad_v1_encode(v,RZ_HEX,0,buf,4,&n),RZ_OK,"hex");
+        if (n!=3 || memcmp(buf,"-81*",4)) fail("hex","wrong output");
+        want_status(razryad_v1_encode(v,99,0,buf,4,&n),RZ_INVALID,"unknown encoding");
+        razryad_v1_release(v);
+    }
+
     /* ---- release(NULL) is allowed ---- */
     razryad_v1_release(NULL);
 

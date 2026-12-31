@@ -30,6 +30,15 @@ RZ_API int32_t razryad_v1_parse(const char *text, size_t len, rz_int **out);
    Output length must not overlap the buffer. */
 RZ_API int32_t razryad_v1_from_bytes(const uint8_t *data, size_t len, rz_int **out);
 RZ_API int32_t razryad_v1_to_bytes(const rz_int *x, uint8_t *buf, size_t cap, size_t *len);
+/* Raw unsigned or two's complement; HEX is numeric ASCII, not a byte dump.
+   width=0 selects minimal output, otherwise exact bytes (HEX requires 0).
+   RZ_DOMAIN: negative unsigned or width too small; never truncate.
+   Same ownership, query and short-buffer rules as above. */
+enum rz_encoding { RZ_UNSIGNED_BE=0, RZ_UNSIGNED_LE=1, RZ_SIGNED_BE=2,
+                   RZ_SIGNED_LE=3, RZ_HEX=4 };
+RZ_API int32_t razryad_v1_decode(uint32_t mode, const uint8_t *data, size_t len, rz_int **out);
+RZ_API int32_t razryad_v1_encode(const rz_int *x, uint32_t mode, size_t width,
+                                uint8_t *buf, size_t cap, size_t *len);
 RZ_API void razryad_v1_release(rz_int *x); /* NULL allowed */
 /* NULL buffer with capacity 0 queries length (OK). Short buffer: RZ_BUFFER,
    required length returned, no partial write. */

@@ -3,6 +3,8 @@ package org.razryad;
 import java.lang.ref.PhantomReference;
 import java.lang.ref.ReferenceQueue;
 import java.util.Objects;
+import java.nio.ByteOrder;
+import java.nio.charset.StandardCharsets;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import org.razryad.Razryad.Op;
@@ -10,8 +12,8 @@ import org.razryad.Razryad.Op;
 /** Immutable native integer. Close promptly in hot loops; GC is a fallback. */
 public final class BigInt implements Comparable<BigInt>, AutoCloseable {
     private static native long parseNative(String text);
-    private static native long importNative(byte[] data);
-    private static native byte[] exportNative(long ptr);
+    private static native long decodeNative(byte[] data, int mode);
+    private static native byte[] encodeNative(long ptr, int mode, int width);
     private static native void releaseNative(long ptr);
     private static native String formatNative(long ptr);
     private static native void applyNative(int op, long a, long b, long[] out);
@@ -72,15 +74,33 @@ public final class BigInt implements Comparable<BigInt>, AutoCloseable {
 
     private final Owner owner = new Owner(this);
 
-    public static BigInt fromBytes(byte[] data) {
+    private static int mode(ByteOrder order, boolean signed) {
+        return (signed ? 2 : 0) | (Objects.requireNonNull(order) == ByteOrder.LITTLE_ENDIAN ? 1 : 0);
+    }
+    public static BigInt fromRaw(byte[] data, ByteOrder order, boolean signed) {
+        return decode(data, mode(order, signed));
+    }
+    public byte[] toRaw(ByteOrder order, boolean signed, int width) {
+        if (width < 0) throw new IllegalArgumentException("Negative width");
+        return encode(mode(order, signed), width);
+    }
+    public static BigInt fromHex(String text) {
+        return decode(text.getBytes(StandardCharsets.US_ASCII), 4);
+    }
+    public String toHex() {
+        return new String(encode(4, 0), StandardCharsets.US_ASCII);
+    }
+    public static BigInt fromBytes(byte[] data) { return decode(data, -1); }
+    private static BigInt decode(byte[] data, int mode) {
         long[] slots = new long[1];
-        slots[0] = importNative(Objects.requireNonNull(data, "data"));
+        slots[0] = decodeNative(Objects.requireNonNull(data, "data"), mode);
         try { return new BigInt(slots, 0); }
         finally { if (slots[0] != 0) releaseNative(slots[0]); }
     }
-    public byte[] toBytes() {
+    public byte[] toBytes() { return encode(-1, 0); }
+    private byte[] encode(int mode, int width) {
         long ptr = owner.borrow(this);
-        try { return exportNative(ptr); } finally { owner.giveBack(); }
+        try { return encodeNative(ptr, mode, width); } finally { owner.giveBack(); }
     }
 
     public BigInt(long x) { this(Long.toString(x)); }
