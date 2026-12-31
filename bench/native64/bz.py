@@ -5,7 +5,7 @@ from div_profile import STEPS, shift, small, sqrt, insert, ROOT, build, compare,
 from paired import SRC
 
 
-def specialize(dst, leaf=128):
+def specialize(dst, leaf=128, reuse=False):
     for name, file, marker in (
         ("bz.hpp", "cpp/razryad.hpp", "        words::divmod_words(a.words_, b.words_, q, r);"),
         ("bz.rs", "rust/src/lib.rs", "        let (q, r) = words::divmod::<true>(&self.words, &other.words);"),
@@ -15,6 +15,9 @@ def specialize(dst, leaf=128):
         if s.count(marker) != 1:
             raise ValueError(file)
         snippet = (SRC / name).read_text(encoding="utf8")
+        if reuse:
+            start = "            const auto h =" if name.endswith(".hpp") else "            let h ="
+            snippet = snippet[:snippet.index(start)] + (SRC / name.replace("bz.", "bz_reuse.")).read_text(encoding="utf8")
         if snippet.count("n > 128 &&") != 1:
             raise ValueError(name)
         s = s.replace(marker, snippet.replace("n > 128 &&", f"n > {leaf} &&") + marker)

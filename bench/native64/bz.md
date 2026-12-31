@@ -1,5 +1,7 @@
 # Burnikel–Ziegler: эксперимент с делением 2n/n
 
+[Burnikel–Ziegler: память и время, C++ / Rust](bz-reuse.md)
+
 **Не включён в --fast.** Сравниваем с 2845d97, а не с GMP.
 [Стенд](bz.py) · [C++](bz.hpp) · [Rust](bz.rs) · [Границы](check_bz.py) ·
 [Замеры C++](bz-cpp-win.csv) · [Замеры Rust](bz-rust-win.csv).

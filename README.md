@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[Burnikel–Ziegler: память и время, C++ / Rust](bench/native64/bz-reuse.md)
+
 [Burnikel–Ziegler: эксперимент 2n/n, C++ / Rust](bench/native64/bz.md)
 
 [W64: деление с остатком, C++ / Rust](bench/native64/div-signed.md)
