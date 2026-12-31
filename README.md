@@ -6,13 +6,13 @@
 
 **[Матрица операций и план версии 1.0](docs/inventory.ru.md)** · [Микроконтроллеры](embedded/README.md) · [Сравнение с GMP](bench/native64/comparison.md)
 
-**[Скачать 0.1.0 для Windows и Linux x86-64](https://github.com/Numillyash/Razryad/releases/tag/v0.1.0)** · [Подключение](docs/bindings.ru.md) · [Apache-2.0](LICENSE) · [Авторы](AUTHORS.md)
+**[Скачать 0.2.0 для Windows и Linux x86-64](https://github.com/Numillyash/Razryad/releases/tag/v0.2.0)** · [Подключение](docs/bindings.ru.md) · [Apache-2.0](LICENSE) · [Авторы](AUTHORS.md)
 
-Первый экспериментальный выпуск. Представление — отдельный знак и массив
+Экспериментальный выпуск 0.2.0. Представление — отдельный знак и массив
 32-битных слов. API может меняться. Это настольная сборка с динамической памятью,
 не криптографический модуль. Проект вырос из [курсовой работы 2022 года](https://github.com/Numillyash/Coursework).
 
-Ветка main содержит изменения после релиза, в том числе [исправление времени жизни объектов Python](docs/bindings.ru.md#python-310). В main готовится [0.2.0: сборка и проверки](docs/release.ru.md). Команды ниже относятся к опубликованному 0.1.0.
+В 0.2.0 исправлено время жизни объектов Python. [Состав поставки и проверки](docs/release.ru.md).
 
 ## Быстрый старт
 
@@ -21,7 +21,7 @@
 для Python 3.10+ (в Linux замените python на python3):
 
 ```sh
-python -m pip install --no-index --find-links . razryad==0.1.0
+python -m pip install --no-index --find-links . razryad==0.2.0
 python choose.py
 ```
 
