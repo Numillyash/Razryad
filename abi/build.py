@@ -28,7 +28,10 @@ def main():
     parser.add_argument("--adx", action="store_true", help="enable runtime BMI2/ADX dispatch in W64 C++")
     parser.add_argument("--lehmer", action="store_true", help="enable W64 batched GCD in both providers")
     parser.add_argument("--submul", action="store_true", help="experimental W64 C++ long division (requires --adx)")
+    parser.add_argument("--fast", action="store_true", help="combined x86-64 W64 profile with specialized division")
     args = parser.parse_args()
+    if args.fast:
+        args.w64 = args.adx = args.lehmer = args.submul = True
     if args.submul and not args.adx:
         parser.error("--submul requires --w64 --adx")
     if (args.adx or args.lehmer) and not args.w64:
@@ -38,6 +41,8 @@ def main():
         OUT = OUT / ("w64" + ("-adx" if args.adx else "") + ("-lehmer" if args.lehmer else ""))
         if args.submul:
             OUT = OUT.with_name(OUT.name + "-submul")
+        if args.fast:
+            OUT = OUT.with_name("fast")
         source = OUT / "source"
         generator = "accelerated.py" if args.adx else "profile_w64.py"
         run(sys.executable, "-B", ROOT / "bench/native64" / generator, source)
@@ -45,6 +50,8 @@ def main():
             run(sys.executable, "-B", ROOT / "bench/native64/enable_gcd.py", source)
         if args.submul:
             run(sys.executable, "-B", ROOT / "bench/native64/enable_division.py", source)
+        if args.fast:
+            run(sys.executable, "-B", ROOT / "bench/native64/fast.py", "--specialize", source)
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / "cargo"
     run(*CXX, source/"abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))

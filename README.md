@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[Профиль x86-64 в одной команде: W64, Карацуба, Лемер и деление](bench/native64/fast.md)
+
 [Гибридный НОД Лемера в W64: C++ и Rust](bench/native64/lehmer.md)
 
 [Профиль x86-64: ускорение квадрата и деления](bench/native64/square-div.md)

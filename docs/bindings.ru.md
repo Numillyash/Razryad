@@ -86,6 +86,11 @@ String[] f = Razryad.apply(Razryad.Op.FIB, "100", null);
 
 ## Из исходников
 
+Для проверки всех настольных оптимизаций x86-64 одной командой:
+`python -B abi/build.py --fast`. Это отдельный [профиль W64](../bench/native64/fast.md)
+с быстрыми путями деления в обоих ядрах. Каталоги build/windows/fast и
+build/linux/fast. Флаги --java и --dotnet можно добавить отдельно.
+
 На x86-64 можно выбрать нативные слова W64 вместо W32:
 
 ```sh
