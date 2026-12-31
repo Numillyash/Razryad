@@ -16,6 +16,7 @@ with ZipFile(archive, "w", ZIP_DEFLATED) as z:
     for source, name in [(here/"library.properties","library.properties"),
                          (root/"LICENSE","LICENSE"),
                          (here.parent/"fixed.hpp","src/RazryadFixed.h"),
+                         (here.parent/"words.hpp","src/words.hpp"),
                          (here.parent/"mac.hpp","src/mac.hpp"),
                          (here/"FixedDemo/FixedDemo.ino","examples/FixedDemo/FixedDemo.ino")]:
         z.write(source,"RazryadFixed/"+name)

@@ -3,6 +3,7 @@
 #![forbid(unsafe_code)]
 use core::cmp::Ordering;
 mod ops;
+pub mod words;
 
 #[derive(Debug, PartialEq, Eq)]
 pub enum Error {
