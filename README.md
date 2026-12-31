@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[W64: деление с остатком, C++ / Rust](bench/native64/div-signed.md)
+
 [Корни степеней 3–32 и новые замеры против GMP](bench/native64/nth.md)
 
 [Блочный квадратный корень с остатком: C++ и Rust, замеры до и после](bench/native64/sqrt.md)
