@@ -53,6 +53,7 @@ def main():
         if args.fast:
             run(sys.executable, "-B", ROOT / "bench/native64/fast.py", "--specialize", source)
             run(sys.executable, "-B", ROOT / "bench/native64/roots.py", source)
+            run(sys.executable, "-B", ROOT / "bench/native64/combinations.py", source)
     OUT.mkdir(parents=True, exist_ok=True)
     target = OUT / "cargo"
     run(*CXX, source/"abi/provider.cpp", "-o", OUT / (PREFIX+"razryad_cpp"+EXT))
