@@ -25,6 +25,14 @@ _format = _bind("format", c.c_int32, _P, _P, c.c_size_t, c.POINTER(c.c_size_t))
 _apply = _bind("apply", c.c_int32, c.c_uint32, _P, _P, _slot, _slot)
 
 
+# Pre-0.3 ABI v1 providers remain usable for their original operations.
+try:
+    _from_bytes = _bind("from_bytes", c.c_int32, c.c_char_p, c.c_size_t, _slot)
+    _to_bytes = _bind("to_bytes", c.c_int32, _P, _P, c.c_size_t, c.POINTER(c.c_size_t))
+except AttributeError:
+    _from_bytes = _to_bytes = None
+
+
 def _check(status):
     if status:
         error = {1: ValueError, 2: ValueError, 3: ZeroDivisionError, 4: BufferError}
@@ -40,6 +48,11 @@ class BigInt:
             return value
         if not isinstance(value, (str, int)):
             raise TypeError("expected str or int")
+        if isinstance(value, int) and _from_bytes is not None:
+            v = int(value)
+            mag = abs(v)
+            return cls.from_bytes(bytes([0 if not v else 1 if v > 0 else 255]) +
+                                  mag.to_bytes((mag.bit_length()+7)//8, "big"))
         data = (str(int(value)) if isinstance(value, int) else value).encode("ascii")
         ptr = _P()
         _check(_parse(data, len(data), c.byref(ptr)))
@@ -63,7 +76,33 @@ class BigInt:
 
     def __repr__(self): return f"BigInt('{self}')"
     def __reduce__(self): return BigInt, (str(self),)
-    def __int__(self): return int(str(self))
+
+    @classmethod
+    def from_bytes(cls, data):
+        if _from_bytes is None:
+            raise NotImplementedError("binary exchange requires Razryad 0.3+")
+        if not isinstance(data, (bytes, bytearray, memoryview)):
+            raise TypeError("expected bytes, bytearray or memoryview")
+        raw = bytes(data)
+        ptr = _P()
+        _check(_from_bytes(raw, len(raw), c.byref(ptr)))
+        return cls._own(ptr)
+
+    def to_bytes(self):
+        if _to_bytes is None:
+            raise NotImplementedError("binary exchange requires Razryad 0.3+")
+        size = c.c_size_t()
+        _check(_to_bytes(self._ptr, None, 0, c.byref(size)))
+        buf = c.create_string_buffer(size.value)
+        _check(_to_bytes(self._ptr, buf, size.value, c.byref(size)))
+        return buf.raw
+
+    def __int__(self):
+        if _to_bytes is None:
+            return int(str(self))
+        data = self.to_bytes()
+        mag = int.from_bytes(data[1:], "big")
+        return -mag if data[0] == 255 else mag
     def __bool__(self): return self != 0
 
     def _run(self, op, other=None):

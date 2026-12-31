@@ -27,6 +27,21 @@ public sealed class BigInt : IComparable<BigInt>, IEquatable<BigInt>, IDisposabl
             if (!char.IsAsciiDigit(text[j])) throw new FormatException("Expected ASCII digits");
         owner.Adopt(Integers.Read(text));
     }
+    public static BigInt FromBytes(byte[] data) {
+        ArgumentNullException.ThrowIfNull(data);
+        var result = new BigInt();
+        var status = Integers.FromBytes(data, (nuint)data.Length, out var ptr);
+        if (status == 1) throw new FormatException("Invalid Razryad binary integer");
+        Integers.Check(status);
+        result.owner.Adopt(ptr);
+        return result;
+    }
+    public byte[] ToBytes() {
+        Integers.Check(Integers.ToBytes(owner, null, 0, out var size));
+        var data = new byte[checked((int)size)];
+        Integers.Check(Integers.ToBytes(owner, data, size, out _));
+        return data;
+    }
     public void Dispose() => owner.Dispose();
 
     // Pin both inputs for the complete call, even if Dispose races with it.

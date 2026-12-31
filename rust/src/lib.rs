@@ -328,6 +328,55 @@ impl BigInt {
         self.mag.is_zero()
     }
 
+    /// One sign byte, then minimal big-endian magnitude. Zero is 00 alone.
+    pub fn from_bytes(data: &[u8]) -> Option<Self> {
+        if data == [0] {
+            return Some(Self::zero());
+        }
+        let (&tag, mag) = data.split_first()?;
+        if !matches!(tag, 1 | 255) || *mag.first()? == 0 {
+            return None;
+        }
+        let words = mag
+            .rchunks(core::mem::size_of::<u32>())
+            .map(|chunk| chunk.iter().fold(0u32, |x, &b| (x << 8) | b as u32))
+            .collect();
+        Some(Self {
+            sign: if tag == 1 { 1 } else { -1 },
+            mag: BigUint::from_words(words),
+        })
+    }
+
+    pub fn byte_len(&self) -> usize {
+        let w = self.mag.words();
+        w.last().map_or(1, |top| {
+            1 + core::mem::size_of_val(w) - top.leading_zeros() as usize / 8
+        })
+    }
+
+    pub fn write_bytes(&self, out: &mut [u8]) -> Option<usize> {
+        let len = self.byte_len();
+        let data = out.get_mut(..len)?;
+        data[0] = if self.is_zero() {
+            0
+        } else if self.sign < 0 {
+            255
+        } else {
+            1
+        };
+        let bytes = self.mag.words().iter().flat_map(|w| w.to_le_bytes());
+        for (dst, b) in data[1..].iter_mut().rev().zip(bytes) {
+            *dst = b;
+        }
+        Some(len)
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        let mut out = vec![0; self.byte_len()];
+        self.write_bytes(&mut out).expect("exact size");
+        out
+    }
+
     pub fn sign(&self) -> i8 {
         self.sign
     }

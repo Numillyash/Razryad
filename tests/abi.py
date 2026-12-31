@@ -76,3 +76,63 @@ for i in range(1000):
     assert (x&y,x|y,x^y,~x,x<<33,x>>33) == (a&b,a|b,a^b,~a,a<<33,a>>33)
     assert x.gcd(y) == math.gcd(a,b) and x.lcm(y) == math.lcm(a,b)
 print("ABI + Python OK:", r._lib._name)
+
+def _bz_encode(v):
+    if v == 0:
+        return b"\x00"
+    mag = abs(v)
+    return (b"\x01" if v > 0 else b"\xff") + mag.to_bytes(
+        (mag.bit_length() + 7) // 8, "big")
+
+def _bz_round(v):
+    enc = _bz_encode(v)
+    n = N(v)
+    assert str(n) == str(v)
+    got = N(str(v)).to_bytes()
+    assert got == enc, (v, got.hex(), enc.hex())
+    back_obj = N.from_bytes(enc)
+    assert str(back_obj) == str(v)
+    back = int(back_obj)
+    assert back == v, (v, back)
+    assert _bz_encode(back) == enc, (v, "not canonical")
+
+# Boundaries: zero, +-1, every byte-boundary magnitude, powers of two,
+# 64/128/256-bit edges, and 8192-bit extremes (both signs).
+_bounds = [0, 1, -1, 2, -2, 3, -3, 127, -127, 128, -128, 255, -255,
+           256, -256, 65535, -65535, 65536, -65536,
+           (1 << 63) - 1, -(1 << 63), 1 << 63, (1 << 64) - 1, -(1 << 64),
+           1 << 64, (1 << 128) - 1, 1 << 128, (1 << 255), -(1 << 255),
+           (1 << 256) - 1, 1 << 256, (1 << 8191), -(1 << 8191),
+           (1 << 8192) - 1, -((1 << 8192) - 1), 1 << 8192,
+           -((1 << 8192) >> 1), (1 << 8192) - 2, -((1 << 8192) - 2)]
+for _v in _bounds:
+    _bz_round(_v)
+
+# Malformed inputs must raise ValueError from N.from_bytes.
+# NB: magnitudes with a leading zero byte are the only extra malformed
+# shape; e.g. b'\x01\x01\x00' is the VALID form of +256, not malformed.
+_bad = [b"", b"\x00\x00", b"\x00\x05", b"\x01", b"\xff", b"\x01\x00",
+        b"\xff\x00", b"\x02\x01", b"\xfe\x01", b"\x01\x00\x05",
+        b"\xff\x00\x01", b"\x01\x00\x00\x02"]
+for _b in _bad:
+    try:
+        N.from_bytes(_b)
+    except ValueError:
+        pass
+    else:
+        raise AssertionError(("from_bytes accepted malformed", _b))
+
+# Random round-trips up to 8192 bits, all signs, deterministic seed 186.
+# ~1500 cases total (boundaries + malformed + random).
+_rng = random.Random(186)
+_cases = len(_bounds) + len(_bad)
+while _cases < 1500:
+    bits = _rng.randint(1, 8192)
+    v = _rng.getrandbits(bits)
+    if _rng.getrandbits(1):
+        v = -v
+    _bz_round(v)
+    _cases += 1
+assert _cases == 1500
+large = -(1 << 65536) + 1
+assert int(N.from_bytes(N(large).to_bytes())) == large

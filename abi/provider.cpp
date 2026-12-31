@@ -99,6 +99,27 @@ RZ_API int32_t razryad_v1_parse(const char* text, size_t len, rz_int** out)
     return RZ_OK;
 }
 
+RZ_API int32_t razryad_v1_from_bytes(const uint8_t* data, size_t len, rz_int** out)
+{
+    if (!out || len > PTRDIFF_MAX) return RZ_INVALID;
+    try {
+        auto value = BigInt::from_bytes(data, len);
+        if (!value) return RZ_INVALID;
+        *out = handle(std::move(*value)).release();
+        return RZ_OK;
+    } catch (...) {
+        return RZ_INTERNAL;
+    }
+}
+
+RZ_API int32_t razryad_v1_to_bytes(const rz_int* x, uint8_t* buf, size_t cap, size_t* len)
+{
+    if (!x || !len || (!buf && cap)) return RZ_INVALID;
+    *len = x->value.byte_len();
+    if (buf && !x->value.write_bytes(buf, cap)) return RZ_BUFFER;
+    return RZ_OK;
+}
+
 RZ_API void razryad_v1_release(rz_int* x)
 {
     delete x; // NULL allowed

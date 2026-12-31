@@ -38,6 +38,54 @@ pub unsafe extern "C" fn razryad_v1_parse(text: *const u8, len: usize, out: *mut
 }
 
 /// # Safety
+/// data is readable for len bytes, out is a writable slot.
+#[no_mangle]
+pub unsafe extern "C" fn razryad_v1_from_bytes(
+    data: *const u8,
+    len: usize,
+    out: *mut *mut N,
+) -> i32 {
+    guard(|| {
+        if data.is_null() || out.is_null() || len == 0 || len > isize::MAX as usize {
+            return Err(INVALID);
+        }
+        let value = N::from_bytes(slice::from_raw_parts(data, len)).ok_or(INVALID)?;
+        out.write(Box::into_raw(Box::new(value)));
+        Ok(())
+    })
+}
+
+/// # Safety
+/// x is live; len and buf are disjoint, writable for their declared sizes.
+#[no_mangle]
+pub unsafe extern "C" fn razryad_v1_to_bytes(
+    x: *const N,
+    buf: *mut u8,
+    cap: usize,
+    len: *mut usize,
+) -> i32 {
+    guard(|| {
+        if len.is_null() || (buf.is_null() && cap != 0) {
+            return Err(INVALID);
+        }
+        let value = x.as_ref().ok_or(INVALID)?;
+        let size = value.byte_len();
+        len.write(size);
+        if !buf.is_null() {
+            if cap < size {
+                return Err(BUFFER);
+            }
+            // The C caller may supply uninitialized storage.
+            ptr::write_bytes(buf, 0, size);
+            value
+                .write_bytes(slice::from_raw_parts_mut(buf, size))
+                .ok_or(INTERNAL)?;
+        }
+        Ok(())
+    })
+}
+
+/// # Safety
 /// x is null or an exclusively owned live handle from this provider.
 #[no_mangle]
 pub unsafe extern "C" fn razryad_v1_release(x: *mut N) {

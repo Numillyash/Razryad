@@ -10,6 +10,8 @@ import org.razryad.Razryad.Op;
 /** Immutable native integer. Close promptly in hot loops; GC is a fallback. */
 public final class BigInt implements Comparable<BigInt>, AutoCloseable {
     private static native long parseNative(String text);
+    private static native long importNative(byte[] data);
+    private static native byte[] exportNative(long ptr);
     private static native void releaseNative(long ptr);
     private static native String formatNative(long ptr);
     private static native void applyNative(int op, long a, long b, long[] out);
@@ -69,6 +71,17 @@ public final class BigInt implements Comparable<BigInt>, AutoCloseable {
     }
 
     private final Owner owner = new Owner(this);
+
+    public static BigInt fromBytes(byte[] data) {
+        long[] slots = new long[1];
+        slots[0] = importNative(Objects.requireNonNull(data, "data"));
+        try { return new BigInt(slots, 0); }
+        finally { if (slots[0] != 0) releaseNative(slots[0]); }
+    }
+    public byte[] toBytes() {
+        long ptr = owner.borrow(this);
+        try { return exportNative(ptr); } finally { owner.giveBack(); }
+    }
 
     public BigInt(long x) { this(Long.toString(x)); }
     public BigInt(String text) {

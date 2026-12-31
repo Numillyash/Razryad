@@ -732,6 +732,25 @@ int main(void)
         razryad_v1_release(neg);
     }
 
+    {
+        const uint8_t input[] = {255,1,0};
+        uint8_t buf[] = {42,42,42,42};
+        rz_int *v = NULL;
+        size_t len = 0;
+        want_status(razryad_v1_from_bytes(input,3,&v), RZ_OK, "import -256");
+        rz_int *slot = v;
+        want_status(razryad_v1_from_bytes(input,1,&slot), RZ_INVALID, "missing magnitude");
+        want_status(razryad_v1_from_bytes(NULL,1,&slot), RZ_INVALID, "null bytes");
+        want_status(razryad_v1_to_bytes(v,NULL,0,&len), RZ_OK, "query size");
+        if (len != 3 || slot != v) fail("binary", "size or output slot");
+        len = 0;
+        want_status(razryad_v1_to_bytes(v,buf,2,&len), RZ_BUFFER, "short output");
+        if (len != 3 || memcmp(buf,"****",4)) fail("binary", "partial write");
+        want_status(razryad_v1_to_bytes(v,buf,4,&len), RZ_OK, "export -256");
+        if (len != 3 || memcmp(buf,input,3) || buf[3]!=42) fail("binary", "bytes");
+        razryad_v1_release(v);
+    }
+
     /* ---- release(NULL) is allowed ---- */
     razryad_v1_release(NULL);
 

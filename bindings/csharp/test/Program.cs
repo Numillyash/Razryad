@@ -504,4 +504,20 @@ for (int attempt = 0; attempt < 20; attempt++) {
     shared.Dispose();
     if (!task.Wait(TimeSpan.FromSeconds(5))) throw new Exception("dispose timeout");
 }
+foreach (int bits in new[] {0,7,8,31,32,63,64,255,4096}) {
+    foreach (int sign in new[] {-1,0,1}) {
+        var v = new BigInteger(sign) << bits;
+        var expected = new byte[sign == 0 ? 1 : 2 + bits/8];
+        expected[0] = unchecked((byte)sign);
+        if (sign != 0) expected[1] = (byte)(1 << (bits%8));
+        using var decoded = BigInt.FromBytes(expected);
+        using var original = new BigInt(v.ToString());
+        if (decoded != original || !expected.SequenceEqual(original.ToBytes()))
+            throw new Exception("binary " + bits);
+    }
+}
+foreach (byte[] bad in new byte[][] { [], [0,0], [1], [255,0], [1,0,1], [2,3] }) {
+    try { BigInt.FromBytes(bad).Dispose(); throw new Exception("invalid bytes"); }
+    catch (FormatException) {}
+}
 Console.WriteLine("C# OK");

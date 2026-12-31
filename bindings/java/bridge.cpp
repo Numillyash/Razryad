@@ -1,4 +1,5 @@
 #include <jni.h>
+#include <vector>
 #include "../../abi/razryad.h"
 #include <memory>
 #include <string>
@@ -102,5 +103,45 @@ extern "C" JNIEXPORT void JNICALL Java_org_razryad_BigInt_applyNative(
         }
     } catch (const std::exception& e) {
         fail(env, e.what());
+    }
+}
+
+extern "C" JNIEXPORT jlong JNICALL Java_org_razryad_BigInt_importNative(
+        JNIEnv* env, jclass, jbyteArray data) {
+    if (razryad_v1_version() != 1) {
+        fail(env, "ABI mismatch");
+        return 0;
+    }
+    const jsize n = env->GetArrayLength(data);
+    if (!n) {
+        fail(env, "Empty binary integer", "java/lang/NumberFormatException");
+        return 0;
+    }
+    auto bytes = env->GetByteArrayElements(data, nullptr);
+    if (!bytes) return 0;
+    rz_int* value = nullptr;
+    const auto rc = razryad_v1_from_bytes(reinterpret_cast<const uint8_t*>(bytes), n, &value);
+    env->ReleaseByteArrayElements(data, bytes, JNI_ABORT);
+    if (rc == RZ_INVALID) fail(env, "Invalid Razryad binary integer", "java/lang/NumberFormatException");
+    else if (rc != RZ_OK) fail(env, "Binary import failed");
+    return reinterpret_cast<jlong>(value);
+}
+
+extern "C" JNIEXPORT jbyteArray JNICALL Java_org_razryad_BigInt_exportNative(
+        JNIEnv* env, jclass, jlong address) {
+    try {
+        auto x = reinterpret_cast<const rz_int*>(address);
+        size_t n;
+        check(razryad_v1_to_bytes(x, nullptr, 0, &n));
+        if (n > INT32_MAX) throw std::length_error("Integer too large for Java array");
+        std::vector<uint8_t> bytes(n);
+        check(razryad_v1_to_bytes(x, bytes.data(), bytes.size(), &n));
+        auto result = env->NewByteArray(static_cast<jsize>(n));
+        if (result) env->SetByteArrayRegion(result, 0, static_cast<jsize>(n),
+                                             reinterpret_cast<const jbyte*>(bytes.data()));
+        return result;
+    } catch (const std::exception& e) {
+        fail(env, e.what());
+        return nullptr;
     }
 }

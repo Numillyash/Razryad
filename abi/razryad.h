@@ -25,6 +25,11 @@ RZ_API uint32_t razryad_v1_version(void);
    handle once using this same provider. Output slots must be distinct and
    writable. They are unchanged on failure. Decimal bytes exclude NUL. */
 RZ_API int32_t razryad_v1_parse(const char *text, size_t len, rz_int **out);
+/* Since 0.3.0: 00 alone, or 01/FF followed by minimal big-endian
+   magnitude. Same ownership and size-query rules as parse and format.
+   Output length must not overlap the buffer. */
+RZ_API int32_t razryad_v1_from_bytes(const uint8_t *data, size_t len, rz_int **out);
+RZ_API int32_t razryad_v1_to_bytes(const rz_int *x, uint8_t *buf, size_t cap, size_t *len);
 RZ_API void razryad_v1_release(rz_int *x); /* NULL allowed */
 /* NULL buffer with capacity 0 queries length (OK). Short buffer: RZ_BUFFER,
    required length returned, no partial write. */

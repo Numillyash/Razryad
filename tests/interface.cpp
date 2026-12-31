@@ -9,6 +9,15 @@ template<class F> void expect_domain(F f) {
 }
 
 int main() {
+    for (auto text : {"0", "-1", "256", "-18446744073709551616"}) {
+        const auto v = BigInt::parse(text).value();
+        auto bytes = v.to_bytes();
+        assert(bytes.size() == v.byte_len());
+        assert(BigInt::from_bytes(bytes.data(), bytes.size()).value() == v);
+        const auto saved = bytes;
+        assert(!v.write_bytes(bytes.data(), bytes.size()-1) && bytes == saved);
+    }
+    assert(!BigInt::from_bytes(nullptr, 1));
     BigInt x = *BigInt::parse("-17");
     BigInt y(std::move(x));
     assert(x == BigInt{} && x.sign() == 1 && y.to_string() == "-17");

@@ -29,6 +29,11 @@ public static class Integers {
     [DllImport(Lib, EntryPoint="razryad_v1_apply", CallingConvention=CallingConvention.Cdecl)]
     internal static extern int Pair(Op op, IntPtr a, IntPtr b, out IntPtr x, out IntPtr y);
 
+    [DllImport(Lib, EntryPoint="razryad_v1_from_bytes", CallingConvention=CallingConvention.Cdecl)]
+    internal static extern int FromBytes(byte[] data, nuint len, out IntPtr value);
+    [DllImport(Lib, EntryPoint="razryad_v1_to_bytes", CallingConvention=CallingConvention.Cdecl)]
+    internal static extern int ToBytes(SafeHandle value, [Out] byte[]? data, nuint cap, out nuint len);
+
     internal static void Check(int status) {
         if (status == 3) throw new DivideByZeroException();
         if (status != 0) throw new ArithmeticException($"Razryad status {status}");

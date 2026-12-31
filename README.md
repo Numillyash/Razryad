@@ -14,7 +14,7 @@
 
 В 0.2.0 исправлено время жизни объектов Python. [Состав поставки и проверки](docs/release.ru.md).
 
-В main готовится 0.3.0: объектные [Java BigInt](bindings/java/BigInt.java) и [C# BigInt](bindings/csharp/BigInt.cs). Они не входят в архивы 0.2.0.
+В main готовится 0.3.0: [двоичный обмен без десятичных строк](docs/bindings.ru.md#двоичный-обмен-main-начиная-с-030) и объектные [Java BigInt](bindings/java/BigInt.java) и [C# BigInt](bindings/csharp/BigInt.cs). Они не входят в архивы 0.2.0.
 
 ## Быстрый старт
 

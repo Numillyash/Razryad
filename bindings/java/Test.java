@@ -547,6 +547,22 @@ class Test {
             try { task.get(5, java.util.concurrent.TimeUnit.SECONDS); }
             catch (Exception ex) { throw new AssertionError(ex); }
         }
+        for (int bits : new int[]{0, 7, 8, 31, 32, 63, 64, 255, 4096}) {
+            for (int sign : new int[]{-1, 0, 1}) {
+                BigInteger v = BigInteger.valueOf(sign).shiftLeft(bits);
+                byte[] expected = new byte[sign == 0 ? 1 : 2 + bits/8];
+                expected[0] = (byte)sign;
+                if (sign != 0) expected[1] = (byte)(1 << (bits%8));
+                try (BigInt x = BigInt.fromBytes(expected); BigInt y = new BigInt(v.toString())) {
+                    if (!x.equals(y) || !Arrays.equals(expected, y.toBytes()))
+                        throw new AssertionError("binary " + bits);
+                }
+            }
+        }
+        for (byte[] bad : new byte[][]{{}, {0,0}, {1}, {-1,0}, {1,0,1}, {2,3}}) {
+            try { BigInt.fromBytes(bad).close(); throw new AssertionError("invalid bytes"); }
+            catch (NumberFormatException expected) {}
+        }
         System.out.println("Java OK");
     }
 }

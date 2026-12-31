@@ -17,3 +17,17 @@ fn canonical_and_checked() {
     assert!(BigUint::zero().sub(x.magnitude()).is_none());
     assert!(BigUint::factorial(10001).is_none());
 }
+
+#[test]
+fn binary_buffers() {
+    for text in ["0", "-1", "256", "-18446744073709551616"] {
+        let v = BigInt::parse(text).unwrap();
+        let mut bytes = v.to_bytes();
+        assert_eq!(bytes.len(), v.byte_len());
+        assert!(BigInt::from_bytes(&bytes).as_ref() == Some(&v));
+        let saved = bytes.clone();
+        let short = bytes.len() - 1;
+        assert_eq!(v.write_bytes(&mut bytes[..short]), None);
+        assert_eq!(bytes, saved);
+    }
+}

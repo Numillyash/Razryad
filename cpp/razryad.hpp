@@ -501,6 +501,50 @@ public:
         return (sign_ < 0 && !mag_.is_zero()) ? "-" + mag : mag;
     }
 
+    // One sign byte, then minimal big-endian magnitude. Zero is 00 alone.
+    static std::optional<BigInt> from_bytes(const std::uint8_t* data, size_t len)
+    {
+        if (!data || !len) return std::nullopt;
+        if (len == 1 && data[0] == 0) return BigInt();
+        if (len < 2 || (data[0] != 1 && data[0] != 255) || !data[1])
+            return std::nullopt;
+        using Word = std::uint32_t;
+        std::vector<Word> words(1 + (len - 2) / sizeof(Word));
+        for (size_t i = 0; i < len - 1; ++i)
+            words[i / sizeof(Word)] |= Word(data[len - 1 - i]) << (8 * (i % sizeof(Word)));
+        auto x = from_biguint(BigUint::from_words(std::move(words)));
+        x.sign_ = data[0] == 1 ? 1 : -1;
+        return x;
+    }
+
+    size_t byte_len() const
+    {
+        const auto& w = mag_.words();
+        if (w.empty()) return 1;
+        size_t len = 1 + (w.size() - 1) * sizeof(w[0]);
+        for (auto high = w.back(); high; high >>= 8) ++len;
+        return len;
+    }
+
+    bool write_bytes(std::uint8_t* data, size_t capacity) const
+    {
+        const auto len = byte_len();
+        if (!data || capacity < len) return false;
+        data[0] = is_zero() ? 0 : (sign_ < 0 ? 255 : 1);
+        const auto& w = mag_.words();
+        constexpr size_t width = sizeof(w[0]);
+        for (size_t i = 0; i < len - 1; ++i)
+            data[len - 1 - i] = std::uint8_t(w[i / width] >> (8 * (i % width)));
+        return true;
+    }
+
+    std::vector<std::uint8_t> to_bytes() const
+    {
+        std::vector<std::uint8_t> out(byte_len());
+        write_bytes(out.data(), out.size());
+        return out;
+    }
+
     int sign() const { return sign_; }
     const BigUint& magnitude() const { return mag_; }
     bool is_zero() const { return mag_.is_zero(); }
