@@ -18,7 +18,7 @@ def call(*args):
     return sp.check_output(args,timeout=150,text=True).strip()
 
 
-def build(cpu,lang,n,control=False,width=None,sweep=False,words_probe=False,compile_only=False):
+def build(cpu,lang,n,control=False,width=None,sweep=False,words_probe=None,compile_only=False):
     arm=cpu=="pico"
     target="thumbv6m-none-eabi" if arm else "riscv32imc-unknown-none-elf"
     flags=(["--target=arm-none-eabi","-mcpu=cortex-m0plus","-mthumb"] if arm else
@@ -39,7 +39,7 @@ def build(cpu,lang,n,control=False,width=None,sweep=False,words_probe=False,comp
         call("wsl","-e","env","NIGHTLY="+NIGHTLY,"bash","embedded/sim/rust.sh",target,str(n))
         objects.append(OUT/"rust"/target/"release/libfixed_probe.a")
     elif words_probe:
-        compile(SRC/"words.cpp",True)
+        compile(SRC/(words_probe+".cpp"),True)
     else:
         compile(SRC/("sweep.cpp" if sweep else "products.cpp") if width else Path("embedded/avr/exercise.cpp"),True)
     if arm and lang=="cpp": objects.append(call("arm-none-eabi-gcc","-mcpu=cortex-m0plus","-mthumb","-print-libgcc-file-name"))
@@ -56,7 +56,7 @@ SECTIONS {{
  .bss (NOLOAD) : {{ zero_start = .; *(.bss*) *(.sbss*) zero_end = .; }}
  /DISCARD/ : {{ *(.ARM.exidx*) *(.comment*) *(.eh_frame*) }}
 }}""")
-    elf=OUT/(f"{cpu}-words-{width}-{int(control)}.elf" if words_probe else cpu+".elf")
+    elf=OUT/(f"{cpu}-{words_probe}-{width}-{int(control)}.elf" if words_probe else cpu+".elf")
     call("ld.lld.exe","--gc-sections","-T",script,*objects,"-o",elf)
     text,data,bss=map(int,call("llvm-size",elf).splitlines()[-1].split()[:3])
     if not arm and text>0x20000: raise ValueError("IRAM reaches DRAM buffers")

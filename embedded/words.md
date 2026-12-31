@@ -1,5 +1,7 @@
 # Разряд: арифметика без кучи на W8, W16 и W32
 
+[W8 / W16 / W32: НОД, НОК, степени, корни, факториалы](math.md)
+
 Незнаковые массивы слов от младшего к старшему, в том числе с ведущими
 нулями. [C++11](words.hpp): razryad::buffers::Words<uint8_t>, Words<uint16_t>,
 Words<uint32_t>. [Rust no_std](src/words.rs): razryad_fixed::words::{w8,w16,w32}.

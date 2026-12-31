@@ -139,6 +139,114 @@ public:
         }
         return true;
     }
+    // Each operation below uses four caller-owned n-word slots.
+    static size_t math_words(size_t n) {
+        return n && n<=SIZE_MAX/(4*sizeof(W)) ? 4*n : 0;
+    }
+private:
+    static bool math_ready(Input a, Input b, Output z, Output work) {
+        const size_t need=math_words(a.n);
+        return need && a.n==b.n && ready(a,b,z,a.n) && ready(a,b,work,need)
+            && disjoint({z.p,z.n},{work.p,work.n});
+    }
+    static bool empty_words(const W* p, size_t n) {
+        while (n) if (p[--n]) return false;
+        return true;
+    }
+    static void copy_words(W* dst,const W* src,size_t n) {
+        for (size_t i=0;i<n;++i) dst[i]=src[i];
+    }
+    static void unit(W* dst,size_t n) {
+        for (size_t i=0;i<n;++i) dst[i]=W(i==0);
+    }
+    // Compute in a full-width temporary; commit only if the upper half is zero.
+    static bool times(W* x,const W* y,W* tmp,size_t n) {
+        if (!mul_into({x,n},{y,n},{tmp,2*n}) || !empty_words(tmp+n,n)) return false;
+        copy_words(x,tmp,n);
+        return true;
+    }
+    static bool power(Input a,uint16_t e,W* x,W* tmp) {
+        unit(x,a.n);
+        if (!e) return true;
+        uint16_t bit=0x8000;
+        while (!(bit&e)) bit>>=1;
+        copy_words(x,a.p,a.n);
+        while ((bit>>=1)!=0) {
+            if (!times(x,x,tmp,a.n)) return false;
+            if ((bit&e) && !times(x,a.p,tmp,a.n)) return false;
+        }
+        return true;
+    }
+    static bool euclid(Input a,Input b,W* x) {
+        const size_t n=a.n;
+        W* y=x+n;
+        copy_words(x,a.p,n);
+        copy_words(y,b.p,n);
+        while (!empty_words(y,n)) {
+            if (!divrem_into({x,n},{y,n},{x+2*n,n},{x+3*n,n})) return false;
+            copy_words(x,y,n);
+            copy_words(y,x+3*n,n);
+        }
+        return true;
+    }
+public:
+    static bool gcd_into(Input a,Input b,Output z,Output work) {
+        if (!math_ready(a,b,z,work) || !euclid(a,b,work.p)) return false;
+        copy_words(z.p,work.p,a.n);
+        return true;
+    }
+    static bool lcm_into(Input a,Input b,Output z,Output work) {
+        if (!math_ready(a,b,z,work)) return false;
+        const size_t n=a.n;
+        if (empty_words(a.p,n) || empty_words(b.p,n)) {
+            for (size_t i=0;i<n;++i) z.p[i]=0;
+            return true;
+        }
+        W* x=work.p;
+        if (!euclid(a,b,x) || !divrem_into(a,{x,n},{x+n,n},{x+2*n,n}) ||
+            !times(x+n,b.p,x+2*n,n)) return false;
+        copy_words(z.p,x+n,n);
+        return true;
+    }
+    static bool pow_into(Input a,uint16_t e,Output z,Output work) {
+        if (!math_ready(a,a,z,work) || !power(a,e,work.p,work.p+a.n)) return false;
+        copy_words(z.p,work.p,a.n);
+        return true;
+    }
+    static bool factorial_into(uint16_t k,Output z,Output work) {
+        const size_t n=z.n;
+        if (!math_words(n) || !valid({z.p,n}) || !valid({work.p,work.n}) ||
+            work.n<4*n || !disjoint({z.p,n},{work.p,work.n})) return false;
+        W* x=work.p;
+        unit(x,n);
+        for (uint32_t i=2;i<=k;++i) {
+            uint32_t v=i;
+            for (size_t j=0;j<n;++j) {
+                x[n+j]=W(v);
+                v=(v>>1)>>(bits-1);
+            }
+            if (v || !times(x,x+n,x+2*n,n)) return false;
+        }
+        copy_words(z.p,x,n);
+        return true;
+    }
+    static bool rootrem_into(Input a,uint16_t degree,Output z,Output rem,Output work) {
+        const size_t n=a.n;
+        if (!degree || n>SIZE_MAX/bits || !math_ready(a,a,z,work) ||
+            !math_ready(a,a,rem,work) || !disjoint({z.p,z.n},{rem.p,rem.n})) return false;
+        W* x=work.p;
+        for (size_t i=0;i<n;++i) x[i]=0;
+        for (size_t i=(n*bits-1)/degree+1;i--;) {
+            const W mask=W(D(1)<<(i%bits));
+            x[i/bits]|=mask;
+            if (!power({x,n},degree,x+n,x+2*n) || cmp(x+n,a.p,n)>0)
+                x[i/bits]^=mask;
+        }
+        if (!power({x,n},degree,x+n,x+2*n)) return false;
+        minus_words(a.p,x+n,rem.p,n);
+        copy_words(z.p,x,n);
+        return true;
+    }
 };
 template<> inline uint32_t Words<uint16_t>::mac(uint16_t a,uint16_t b,uint16_t z,uint16_t c) {
     return mac16(a,b,z,c);

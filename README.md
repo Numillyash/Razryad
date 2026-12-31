@@ -1,5 +1,7 @@
 # Разряд / Razryad
 
+[W8 / W16 / W32: НОД, НОК, степени, корни, факториалы](embedded/math.md)
+
 [W8 / W16 / W32: арифметика без кучи, AVR / RP2040](embedded/words.md)
 
 [W64: mul_into / divrem_into без выделения памяти](bench/native64/into.md)
