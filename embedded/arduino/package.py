@@ -1,16 +1,20 @@
 """Create an Arduino IDE ZIP; optionally compile its unpacked example."""
 from pathlib import Path
 import argparse
+import sys
 import subprocess
 import tempfile
 from zipfile import ZipFile, ZIP_DEFLATED
 
 here = Path(__file__).resolve().parent
 root = here.parents[1]
+sys.path.insert(0, str(root / "abi"))
+from versioning import sync
+v = sync()
 parser = argparse.ArgumentParser()
 parser.add_argument("--cli", help="arduino-cli executable with arduino:avr installed")
 args = parser.parse_args()
-archive = root/"build/RazryadFixed-0.1.0.zip"
+archive = root/f"build/RazryadFixed-{v}.zip"
 archive.parent.mkdir(exist_ok=True)
 with ZipFile(archive, "w", ZIP_DEFLATED) as z:
     for source, name in [(here/"library.properties","library.properties"),

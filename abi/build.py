@@ -5,6 +5,7 @@ from pathlib import Path
 import shutil
 import subprocess
 import sys
+from versioning import sync
 
 ROOT = Path(__file__).resolve().parents[1]
 WIN = os.name == "nt"
@@ -21,6 +22,7 @@ def run(*args, **kw):
 
 def main():
     global OUT
+    version = sync()
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--java", action="store_true")
     parser.add_argument("--dotnet", action="store_true")
@@ -81,7 +83,9 @@ def main():
         classes = OUT/"classes"
         classes.mkdir(exist_ok=True)
         run(jdk/"bin/javac", "-d", classes, "bindings/java/Razryad.java", "bindings/java/Test.java")
-        run(jdk/"bin/jar", "cf", OUT/"razryad.jar", "-C", classes, "org")
+        manifest = OUT/"manifest.mf"
+        manifest.write_text(f"Implementation-Version: {version}\n", encoding="ascii")
+        run(jdk/"bin/jar", "cfm", OUT/"razryad.jar", manifest, "-C", classes, "org")
     if args.dotnet:
         run("dotnet", "build", "bindings/csharp/test", "-c", "Release", "-p:NuGetAudit=false")
         run("dotnet", "pack", "bindings/csharp", "--no-build", "-c", "Release", "-o", OUT)

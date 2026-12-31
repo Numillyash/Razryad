@@ -1,4 +1,4 @@
-# Razryad 0.1.0: подключение и сборка
+# Razryad 0.2.0: подключение и сборка
 
 Настольный прототип ABI v1. Для приложения достаточно **одного** поставщика:
 razryad_cpp или razryad_rust. В Windows это DLL, в Linux — lib*.so.
@@ -147,11 +147,11 @@ RAZRYAD_LIBRARY путём к выбранной библиотеке перед
 
 ```sh
 python abi/build.py --java --dotnet
-python bindings/python/wheel_build.py
-python abi/archive.py
 ```
 
 Флаги Java и .NET необязательны. В Linux проверена сборка с --java без
 --dotnet. Результаты в build/windows или build/linux. Сборка запускает
 тесты C и Python для обоих поставщиков, а при наличии флагов — также
 примеры Java и C#. Linux wheel не сертифицирован как manylinux.
+
+Для полного комплекта используйте `python -B abi/archive.py`. Он самостоятельно пересобирает W32 в чистом каталоге и проверяет локальную установку. Для этой команды Java обязательна, а на Windows также нужен .NET 9. Результат — build/dist/0.2.0/{windows,linux}. Подробнее: docs/release.ru.md в репозитории.

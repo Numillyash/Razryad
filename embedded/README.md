@@ -15,7 +15,7 @@
 ## Arduino IDE
 
 Из корня: `python -B embedded/arduino/package.py`. Установите
-build/RazryadFixed-0.1.0.zip через меню добавления ZIP-библиотеки.
+build/RazryadFixed-0.2.0.zip через меню добавления ZIP-библиотеки.
 Откройте пример FixedDemo, Serial Monitor — 9600 бод. Ожидается Razryad OK.
 Для проверки без платы добавьте к команде `--cli путь-к-arduino-cli`.
 Проверена компиляция для Uno (arduino:avr 1.8.6), не загрузка на устройство.
